@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { prisma } from "../prisma/prisma";
 import { getPaginationParams, createPaginatedResponse, round2 } from "../utils";
 import { editPurchase, PurchaseEditError } from "../services/purchases/edit-purchase";
+import { purchaseLedgerNote, purchaseReference } from "../utils/ledger-notes";
 
 export const listPurchases = async (req: Request, res: Response): Promise<void> => {
     const { page, pageSize, skip } = getPaginationParams(req);
@@ -335,8 +336,6 @@ export const createPurchase = async (req: Request, res: Response): Promise<void>
                 const amountDue = totalAmount - paidAmount;
                 if (amountDue !== 0) {
                     const isReturnTx = amountDue < 0;
-                    const message = isReturnTx ? `Supplier returned items worth Rs ${Math.abs(amountDue)}`
-                        : `Bill amount Rs ${totalAmount} with payments Rs ${paidAmount} Purchase Order # ${purchase.id}`;
                     await tx.supplierLedger.create({
                         data: {
                             supplierId,
@@ -345,7 +344,16 @@ export const createPurchase = async (req: Request, res: Response): Promise<void>
                             debit: isReturnTx ? 0 : Math.abs(amountDue),
                             credit: isReturnTx ? Math.abs(amountDue) : 0,
                             referenceId: purchase.id,
-                            reference: message,
+                            reference: purchaseReference(purchase),
+                            note: purchaseLedgerNote({
+                                purchaseId: purchase.id,
+                                parentPurchaseId: purchase.parentPurchaseId,
+                                invoiceNo: purchase.invoiceNo,
+                                totalAmount,
+                                paidAmount,
+                                itemCount: resolvedItems.length,
+                                userNote: purchase.note,
+                            }),
                         },
                     });
                 }
@@ -410,9 +418,7 @@ export const updatePurchase = async (req: Request, res: Response): Promise<void>
                     const amountDue = purchase.totalAmount - purchase.paidAmount;
                     if (amountDue !== 0) {
                         const isReturnTx = amountDue < 0;
-                        const message = isReturnTx
-                            ? `Supplier returned items worth Rs ${Math.abs(amountDue)}`
-                            : `Bill amount Rs ${purchase.totalAmount} with payments Rs ${purchase.paidAmount} Purchase Order # ${purchase.id}`;
+                        const itemCount = await tx.purchaseItem.count({ where: { purchaseId: purchase.id } });
                         await tx.supplierLedger.create({
                             data: {
                                 supplierId: Number(supplierId),
@@ -421,7 +427,16 @@ export const updatePurchase = async (req: Request, res: Response): Promise<void>
                                 debit: isReturnTx ? 0 : Math.abs(amountDue),
                                 credit: isReturnTx ? Math.abs(amountDue) : 0,
                                 referenceId: purchase.id,
-                                reference: message,
+                                reference: purchaseReference(purchase),
+                                note: purchaseLedgerNote({
+                                    purchaseId: purchase.id,
+                                    parentPurchaseId: purchase.parentPurchaseId,
+                                    invoiceNo: invoiceNo !== undefined ? invoiceNo : purchase.invoiceNo,
+                                    totalAmount: purchase.totalAmount,
+                                    paidAmount: purchase.paidAmount,
+                                    itemCount,
+                                    userNote: note !== undefined ? note : purchase.note,
+                                }),
                             },
                         });
                     }

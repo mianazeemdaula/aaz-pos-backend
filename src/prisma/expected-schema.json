@@ -1,0 +1,1650 @@
+{
+  "generatedAt": "2026-12-05T06:59:18.862Z",
+  "migrations": [
+    "20260416041629_init",
+    "20260416041630_catch_up_to_schema",
+    "20260814000000_performance_indexes",
+    "20261109000000_sale_promotions",
+    "20261116000000_capital_entries",
+    "20261205102527_add_product_urdu_name",
+    "20261205111954_add_coupons",
+    "20261205115913_add_coupon_gift"
+  ],
+  "tables": {
+    "account_transfers": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "from_account_id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "to_account_id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "amount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "created_at": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "accounts": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "code": {
+        "type": "text",
+        "nullable": false
+      },
+      "name": {
+        "type": "text",
+        "nullable": false
+      },
+      "type": {
+        "type": "AccountType",
+        "nullable": false
+      },
+      "active": {
+        "type": "bool",
+        "nullable": false
+      },
+      "opening_balance": {
+        "type": "float8",
+        "nullable": false
+      }
+    },
+    "advance_booking_items": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "bookingId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "variantId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "quantity": {
+        "type": "int4",
+        "nullable": false
+      },
+      "unitPrice": {
+        "type": "float8",
+        "nullable": false
+      }
+    },
+    "advance_bookings": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "customerId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "advancePayment": {
+        "type": "float8",
+        "nullable": false
+      },
+      "instructions": {
+        "type": "text",
+        "nullable": true
+      },
+      "deliveryDate": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "status": {
+        "type": "BookingStatus",
+        "nullable": false
+      },
+      "totalAmount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "brands": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "name": {
+        "type": "varchar",
+        "nullable": false
+      },
+      "active": {
+        "type": "bool",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "capital_entries": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "accountId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "type": {
+        "type": "CapitalType",
+        "nullable": false
+      },
+      "amount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "date": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "userId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "categories": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "name": {
+        "type": "varchar",
+        "nullable": false
+      },
+      "parentId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "prefix": {
+        "type": "text",
+        "nullable": true
+      }
+    },
+    "coupons": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "code": {
+        "type": "text",
+        "nullable": false
+      },
+      "description": {
+        "type": "text",
+        "nullable": true
+      },
+      "discountType": {
+        "type": "DiscountType",
+        "nullable": false
+      },
+      "discountValue": {
+        "type": "float8",
+        "nullable": false
+      },
+      "maxDiscount": {
+        "type": "float8",
+        "nullable": true
+      },
+      "minPurchaseAmount": {
+        "type": "float8",
+        "nullable": true
+      },
+      "startDate": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "endDate": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "usageLimit": {
+        "type": "int4",
+        "nullable": true
+      },
+      "perCustomerLimit": {
+        "type": "int4",
+        "nullable": true
+      },
+      "customerId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "active": {
+        "type": "bool",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "giftQty": {
+        "type": "int4",
+        "nullable": false
+      },
+      "giftVariantId": {
+        "type": "int4",
+        "nullable": true
+      }
+    },
+    "customer_ledger": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "customerId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "type": {
+        "type": "CustomerLedgerType",
+        "nullable": false
+      },
+      "amount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "debit": {
+        "type": "float8",
+        "nullable": false
+      },
+      "credit": {
+        "type": "float8",
+        "nullable": false
+      },
+      "referenceId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "reference": {
+        "type": "text",
+        "nullable": true
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "customer_payments": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "customerId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "amount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "accountId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "date": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "type": {
+        "type": "CustomerPaymentType",
+        "nullable": false
+      }
+    },
+    "customers": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "name": {
+        "type": "text",
+        "nullable": false
+      },
+      "phone": {
+        "type": "text",
+        "nullable": true
+      },
+      "address": {
+        "type": "text",
+        "nullable": true
+      },
+      "email": {
+        "type": "text",
+        "nullable": true
+      },
+      "creditLimit": {
+        "type": "float8",
+        "nullable": true
+      },
+      "active": {
+        "type": "bool",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "city": {
+        "type": "text",
+        "nullable": true
+      },
+      "cnic": {
+        "type": "text",
+        "nullable": true
+      },
+      "ntn": {
+        "type": "text",
+        "nullable": true
+      }
+    },
+    "employee_advances": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "employeeId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "amount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "accountId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "reason": {
+        "type": "text",
+        "nullable": true
+      },
+      "status": {
+        "type": "AdvanceStatus",
+        "nullable": false
+      },
+      "month": {
+        "type": "int4",
+        "nullable": false
+      },
+      "year": {
+        "type": "int4",
+        "nullable": false
+      },
+      "deductedIn": {
+        "type": "int4",
+        "nullable": true
+      },
+      "date": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "employee_ledger": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "employeeId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "type": {
+        "type": "EmployeeLedgerType",
+        "nullable": false
+      },
+      "amount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "referenceId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "reference": {
+        "type": "text",
+        "nullable": true
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "employees": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "userId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "name": {
+        "type": "text",
+        "nullable": false
+      },
+      "phone": {
+        "type": "text",
+        "nullable": true
+      },
+      "cnic": {
+        "type": "text",
+        "nullable": true
+      },
+      "joiningDate": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "designation": {
+        "type": "text",
+        "nullable": true
+      },
+      "baseSalary": {
+        "type": "float8",
+        "nullable": false
+      },
+      "advanceLimit": {
+        "type": "float8",
+        "nullable": false
+      },
+      "active": {
+        "type": "bool",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "expenses": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "description": {
+        "type": "text",
+        "nullable": false
+      },
+      "amount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "category": {
+        "type": "text",
+        "nullable": false
+      },
+      "accountId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "userId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "date": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "held_purchases": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "purchaseData": {
+        "type": "jsonb",
+        "nullable": false
+      },
+      "userId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "status": {
+        "type": "HeldStatus",
+        "nullable": false
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "held_sales": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "saleData": {
+        "type": "jsonb",
+        "nullable": false
+      },
+      "userId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "status": {
+        "type": "HeldStatus",
+        "nullable": false
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "package_items": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "packageId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "variantId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "quantity": {
+        "type": "int4",
+        "nullable": false
+      }
+    },
+    "packages": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "name": {
+        "type": "text",
+        "nullable": false
+      },
+      "code": {
+        "type": "text",
+        "nullable": false
+      },
+      "description": {
+        "type": "text",
+        "nullable": true
+      },
+      "price": {
+        "type": "float8",
+        "nullable": false
+      },
+      "discount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "active": {
+        "type": "bool",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "product_variants": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "productId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "name": {
+        "type": "varchar",
+        "nullable": false
+      },
+      "barcode": {
+        "type": "text",
+        "nullable": false
+      },
+      "price": {
+        "type": "float8",
+        "nullable": false
+      },
+      "retail": {
+        "type": "float8",
+        "nullable": true
+      },
+      "wholesale": {
+        "type": "float8",
+        "nullable": true
+      },
+      "factor": {
+        "type": "int4",
+        "nullable": false
+      },
+      "isDefault": {
+        "type": "bool",
+        "nullable": false
+      }
+    },
+    "products": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "name": {
+        "type": "text",
+        "nullable": false
+      },
+      "brandId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "categoryId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "reorderLevel": {
+        "type": "int4",
+        "nullable": false
+      },
+      "totalStock": {
+        "type": "int4",
+        "nullable": false
+      },
+      "avgCostPrice": {
+        "type": "float8",
+        "nullable": false
+      },
+      "allowNegative": {
+        "type": "bool",
+        "nullable": false
+      },
+      "imageUrl": {
+        "type": "text",
+        "nullable": true
+      },
+      "hsCode": {
+        "type": "varchar",
+        "nullable": true
+      },
+      "taxSchduleId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "taxMethod": {
+        "type": "TaxMethod",
+        "nullable": false
+      },
+      "taxRate": {
+        "type": "float8",
+        "nullable": false
+      },
+      "active": {
+        "type": "bool",
+        "nullable": false
+      },
+      "isService": {
+        "type": "bool",
+        "nullable": false
+      },
+      "showBarcodePrice": {
+        "type": "bool",
+        "nullable": false
+      },
+      "isFavorite": {
+        "type": "bool",
+        "nullable": false
+      },
+      "saleBelowCost": {
+        "type": "bool",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "nameUrdu": {
+        "type": "text",
+        "nullable": true
+      }
+    },
+    "promotion_items": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "promotionId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "variantId": {
+        "type": "int4",
+        "nullable": false
+      }
+    },
+    "promotions": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "name": {
+        "type": "text",
+        "nullable": false
+      },
+      "description": {
+        "type": "text",
+        "nullable": true
+      },
+      "startDate": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "endDate": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "discountType": {
+        "type": "DiscountType",
+        "nullable": false
+      },
+      "discountValue": {
+        "type": "float8",
+        "nullable": false
+      },
+      "conditionType": {
+        "type": "PromotionCondition",
+        "nullable": false
+      },
+      "minPurchaseAmount": {
+        "type": "float8",
+        "nullable": true
+      },
+      "active": {
+        "type": "bool",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "purchase_items": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "purchaseId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "productId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "quantity": {
+        "type": "int4",
+        "nullable": false
+      },
+      "discount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "taxAmount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "unitCost": {
+        "type": "float8",
+        "nullable": false
+      },
+      "sellingPrice": {
+        "type": "float8",
+        "nullable": false
+      },
+      "totalCost": {
+        "type": "float8",
+        "nullable": false
+      }
+    },
+    "purchase_payments": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "purchaseId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "accountId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "amount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "purchases": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "invoiceNo": {
+        "type": "text",
+        "nullable": true
+      },
+      "supplierId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "totalAmount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "paidAmount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "accountId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "userId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "discount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "taxAmount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "expenses": {
+        "type": "float8",
+        "nullable": false
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "date": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "parent_purchase_id": {
+        "type": "int4",
+        "nullable": true
+      }
+    },
+    "recurring_expenses": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "name": {
+        "type": "text",
+        "nullable": false
+      },
+      "description": {
+        "type": "text",
+        "nullable": true
+      },
+      "category": {
+        "type": "text",
+        "nullable": false
+      },
+      "amount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "frequency": {
+        "type": "ExpenseFrequency",
+        "nullable": false
+      },
+      "startDate": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "endDate": {
+        "type": "timestamp",
+        "nullable": true
+      },
+      "active": {
+        "type": "bool",
+        "nullable": false
+      },
+      "accountId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "salary_slips": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "employeeId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "accountId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "year": {
+        "type": "int4",
+        "nullable": false
+      },
+      "month": {
+        "type": "int4",
+        "nullable": false
+      },
+      "baseSalary": {
+        "type": "float8",
+        "nullable": false
+      },
+      "bonus": {
+        "type": "float8",
+        "nullable": false
+      },
+      "totalAdvances": {
+        "type": "float8",
+        "nullable": false
+      },
+      "otherDeductions": {
+        "type": "float8",
+        "nullable": false
+      },
+      "netPayable": {
+        "type": "float8",
+        "nullable": false
+      },
+      "status": {
+        "type": "SalaryStatus",
+        "nullable": false
+      },
+      "paidDate": {
+        "type": "timestamp",
+        "nullable": true
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "sale_items": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "saleId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "variantId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "quantity": {
+        "type": "int4",
+        "nullable": false
+      },
+      "unitPrice": {
+        "type": "float8",
+        "nullable": false
+      },
+      "discount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "totalPrice": {
+        "type": "float8",
+        "nullable": false
+      },
+      "avgCostPrice": {
+        "type": "float8",
+        "nullable": false
+      },
+      "promotionDiscount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "promotionId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "couponGift": {
+        "type": "bool",
+        "nullable": false
+      }
+    },
+    "sale_payments": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "saleId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "accountId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "amount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "changeAmount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "sales": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "customerId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "totalAmount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "paidAmount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "taxAmount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "discount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "changeAmount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "userId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "taxInvoiceId": {
+        "type": "text",
+        "nullable": true
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "parent_sale_id": {
+        "type": "int4",
+        "nullable": true
+      },
+      "promotionDiscount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "promotionId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "couponDiscount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "couponId": {
+        "type": "int4",
+        "nullable": true
+      }
+    },
+    "settings": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "key": {
+        "type": "text",
+        "nullable": false
+      },
+      "value": {
+        "type": "text",
+        "nullable": false
+      },
+      "type": {
+        "type": "text",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "stock_movements": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "productId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "type": {
+        "type": "StockMovementType",
+        "nullable": false
+      },
+      "quantity": {
+        "type": "int4",
+        "nullable": false
+      },
+      "reference": {
+        "type": "text",
+        "nullable": true
+      },
+      "referenceId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "accountId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "supplier_ledger": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "supplierId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "type": {
+        "type": "SupplierLedgerType",
+        "nullable": false
+      },
+      "amount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "debit": {
+        "type": "float8",
+        "nullable": false
+      },
+      "credit": {
+        "type": "float8",
+        "nullable": false
+      },
+      "referenceId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "reference": {
+        "type": "text",
+        "nullable": true
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "supplier_payments": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "supplierId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "amount": {
+        "type": "float8",
+        "nullable": false
+      },
+      "accountId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "date": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "type": {
+        "type": "SupplierPaymentType",
+        "nullable": false
+      }
+    },
+    "suppliers": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "name": {
+        "type": "text",
+        "nullable": false
+      },
+      "phone": {
+        "type": "text",
+        "nullable": true
+      },
+      "address": {
+        "type": "text",
+        "nullable": true
+      },
+      "email": {
+        "type": "text",
+        "nullable": true
+      },
+      "bankDetails": {
+        "type": "text",
+        "nullable": true
+      },
+      "paymentTerms": {
+        "type": "text",
+        "nullable": true
+      },
+      "taxId": {
+        "type": "text",
+        "nullable": true
+      },
+      "active": {
+        "type": "bool",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "city": {
+        "type": "text",
+        "nullable": true
+      },
+      "cnic": {
+        "type": "text",
+        "nullable": true
+      },
+      "ntn": {
+        "type": "text",
+        "nullable": true
+      }
+    },
+    "tax_schedules": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "name": {
+        "type": "varchar",
+        "nullable": false
+      },
+      "hscode": {
+        "type": "varchar",
+        "nullable": true
+      },
+      "rate": {
+        "type": "float8",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      }
+    },
+    "user_permissions": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "userId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "module": {
+        "type": "text",
+        "nullable": false
+      },
+      "canView": {
+        "type": "bool",
+        "nullable": false
+      },
+      "canEdit": {
+        "type": "bool",
+        "nullable": false
+      },
+      "canDelete": {
+        "type": "bool",
+        "nullable": false
+      }
+    },
+    "users": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "name": {
+        "type": "text",
+        "nullable": false
+      },
+      "username": {
+        "type": "text",
+        "nullable": false
+      },
+      "password": {
+        "type": "text",
+        "nullable": false
+      },
+      "role": {
+        "type": "UserRole",
+        "nullable": false
+      },
+      "phone": {
+        "type": "text",
+        "nullable": true
+      },
+      "address": {
+        "type": "text",
+        "nullable": true
+      },
+      "status": {
+        "type": "bool",
+        "nullable": false
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "updatedAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "lastLogin": {
+        "type": "timestamp",
+        "nullable": true
+      }
+    }
+  },
+  "enums": {
+    "AccountType": [
+      "ASSET",
+      "LIABILITY",
+      "EQUITY",
+      "INCOME",
+      "EXPENSE"
+    ],
+    "AdvanceStatus": [
+      "PENDING",
+      "DEDUCTED",
+      "REPAID",
+      "WAIVED",
+      "APPROVED"
+    ],
+    "BookingStatus": [
+      "PENDING",
+      "CONFIRMED",
+      "CANCELLED",
+      "FULFILLED"
+    ],
+    "CapitalType": [
+      "INVESTMENT",
+      "WITHDRAWAL"
+    ],
+    "CustomerLedgerType": [
+      "SALE",
+      "PAYMENT",
+      "SALE_RETURN",
+      "REFUND",
+      "ADJUSTMENT_DR",
+      "ADJUSTMENT_CR",
+      "OPENING_BALANCE"
+    ],
+    "CustomerPaymentType": [
+      "RECEIVED",
+      "SENT"
+    ],
+    "DiscountType": [
+      "PERCENTAGE",
+      "FIXED_AMOUNT"
+    ],
+    "EmployeeLedgerType": [
+      "SALARY",
+      "SALARY_PAID",
+      "ADVANCE",
+      "ADVANCE_REPAID",
+      "BONUS",
+      "DEDUCTION",
+      "ADJUSTMENT_DR",
+      "ADJUSTMENT_CR",
+      "OPENING_BALANCE"
+    ],
+    "ExpenseFrequency": [
+      "DAILY",
+      "WEEKLY",
+      "MONTHLY",
+      "QUARTERLY",
+      "YEARLY"
+    ],
+    "HeldStatus": [
+      "HELD",
+      "RESUMED",
+      "CANCELLED"
+    ],
+    "PromotionCondition": [
+      "ALL_CUSTOMERS",
+      "MINIMUM_PURCHASE",
+      "REPEAT_CUSTOMERS",
+      "PRODUCT_SPECIFIC"
+    ],
+    "SalaryStatus": [
+      "DRAFT",
+      "APPROVED",
+      "PAID",
+      "CANCELLED"
+    ],
+    "StockMovementType": [
+      "PURCHASE",
+      "SALE",
+      "SALE_RETURN",
+      "PURCHASE_RETURN",
+      "ADJUSTMENT",
+      "OPENING"
+    ],
+    "SupplierLedgerType": [
+      "PURCHASE",
+      "PAYMENT",
+      "PURCHASE_RETURN",
+      "ADJUSTMENT_DR",
+      "ADJUSTMENT_CR",
+      "OPENING_BALANCE"
+    ],
+    "SupplierPaymentType": [
+      "SENT",
+      "RECEIVED"
+    ],
+    "TaxMethod": [
+      "EXCLUSIVE",
+      "INCLUSIVE"
+    ],
+    "UserRole": [
+      "ADMIN",
+      "MANAGER",
+      "CASHIER",
+      "DELIVERY_BOY",
+      "WORKER"
+    ]
+  }
+}

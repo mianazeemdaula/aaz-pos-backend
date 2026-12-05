@@ -1,13 +1,14 @@
 import { Request, Response } from "express";
 import { prisma } from "../prisma/prisma";
 import { getPaginationParams, createPaginatedResponse } from "../utils/pagination";
+import { CapitalValidationError, capitalCashEffect, parseCapitalInput } from "../services/accounts/capital";
 
 const VALID_TYPES = ["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"];
 
 async function computeBalancesForIds(accountIds: number[]): Promise<Map<number, number>> {
     if (accountIds.length === 0) return new Map();
 
-    const [sp, cp, pp, ex, sup, sal, ea, trFrom, trTo, accounts] = await Promise.all([
+    const [sp, cp, pp, ex, sup, sal, ea, trFrom, trTo, accounts, cap] = await Promise.all([
         prisma.salePayment.groupBy({ by: ["accountId"], where: { accountId: { in: accountIds } }, _sum: { amount: true } }),
         prisma.customerPayment.groupBy({ by: ["accountId", "type"], where: { accountId: { in: accountIds } }, _sum: { amount: true } }),
         prisma.purchasePayment.groupBy({ by: ["accountId"], where: { accountId: { in: accountIds } }, _sum: { amount: true } }),
@@ -18,6 +19,7 @@ async function computeBalancesForIds(accountIds: number[]): Promise<Map<number, 
         prisma.accountTransfer.groupBy({ by: ["fromAccountId"], where: { fromAccountId: { in: accountIds } }, _sum: { amount: true } }),
         prisma.accountTransfer.groupBy({ by: ["toAccountId"], where: { toAccountId: { in: accountIds } }, _sum: { amount: true } }),
         prisma.account.findMany({ where: { id: { in: accountIds } }, select: { id: true, openingBalance: true } }),
+        prisma.capitalEntry.groupBy({ by: ["accountId", "type"], where: { accountId: { in: accountIds } }, _sum: { amount: true } }),
     ]);
 
     const balances = new Map<number, number>(accounts.map(a => [a.id, a.openingBalance ?? 0]));
@@ -40,8 +42,15 @@ async function computeBalancesForIds(accountIds: number[]): Promise<Map<number, 
     // Account transfers: subtract from source, add to destination
     for (const row of trFrom) balances.set(row.fromAccountId, (balances.get(row.fromAccountId) ?? 0) - (row._sum.amount ?? 0));
     for (const row of trTo) balances.set(row.toAccountId, (balances.get(row.toAccountId) ?? 0) + (row._sum.amount ?? 0));
+    // Owner's capital: investments in, withdrawals out
+    for (const row of cap) balances.set(row.accountId, (balances.get(row.accountId) ?? 0) + capitalCashEffect(row.type, row._sum.amount ?? 0));
 
     return balances;
+}
+
+/** Current balance of one account (same rules as the Accounts page). */
+export async function computeAccountBalance(accountId: number): Promise<number> {
+    return (await computeBalancesForIds([accountId])).get(accountId) ?? 0;
 }
 
 export const listAccounts = async (req: Request, res: Response): Promise<void> => {
@@ -261,5 +270,92 @@ export const listTransfers = async (req: Request, res: Response): Promise<void> 
         res.json(createPaginatedResponse(transfers, total, page, pageSize));
     } catch {
         res.status(500).json({ error: "Failed to fetch transfers" });
+    }
+};
+
+// ---- OWNER'S CAPITAL ----
+
+const capitalInclude = { account: { select: { id: true, name: true, code: true } } } as const;
+
+/** "Rs 27,140.00" / "−Rs 2,860.00" — matches how the app shows money. */
+const rs = (n: number) => `${n < 0 ? "−" : ""}Rs ${Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** Capital entries, newest first. `?accountId=` narrows to one account. */
+export const listCapital = async (req: Request, res: Response): Promise<void> => {
+    const { page, pageSize, skip } = getPaginationParams(req);
+    const where: any = {};
+    if (req.query.accountId) where.accountId = Number(req.query.accountId);
+    try {
+        const [entries, total, sums] = await Promise.all([
+            prisma.capitalEntry.findMany({ where, skip, take: pageSize, orderBy: { date: "desc" }, include: capitalInclude }),
+            prisma.capitalEntry.count({ where }),
+            prisma.capitalEntry.groupBy({ by: ["type"], where, _sum: { amount: true } }),
+        ]);
+        const invested = sums.find((s) => s.type === "INVESTMENT")?._sum.amount ?? 0;
+        const withdrawn = sums.find((s) => s.type === "WITHDRAWAL")?._sum.amount ?? 0;
+        res.json({ ...createPaginatedResponse(entries, total, page, pageSize), totals: { invested, withdrawn, net: invested - withdrawn } });
+    } catch {
+        res.status(500).json({ error: "Failed to fetch capital entries" });
+    }
+};
+
+/**
+ * Record the owner putting cash into (INVESTMENT) or taking it out of
+ * (WITHDRAWAL) a cash or bank account. A withdrawal can't take the account
+ * below zero.
+ */
+export const createCapital = async (req: Request, res: Response): Promise<void> => {
+    let input;
+    try {
+        input = parseCapitalInput(req.body ?? {});
+    } catch (e) {
+        if (e instanceof CapitalValidationError) { res.status(400).json({ error: e.message }); return; }
+        throw e;
+    }
+    try {
+        const account = await prisma.account.findUnique({ where: { id: input.accountId } });
+        if (!account) { res.status(404).json({ error: "Account not found" }); return; }
+        if (!account.active) { res.status(400).json({ error: `"${account.name}" is inactive` }); return; }
+        if (account.type !== "ASSET") {
+            res.status(400).json({ error: `Capital goes into a cash or bank account. "${account.name}" is ${account.type}; change it to ASSET or pick another account.` });
+            return;
+        }
+        if (input.type === "WITHDRAWAL") {
+            const balance = await computeAccountBalance(account.id);
+            if (input.amount > balance + 0.001) {
+                res.status(400).json({ error: `"${account.name}" only has ${rs(balance)}; it can't pay out ${rs(input.amount)}.` });
+                return;
+            }
+        }
+        const entry = await prisma.capitalEntry.create({
+            data: { ...input, userId: req.user?.id ?? null },
+            include: capitalInclude,
+        });
+        res.status(201).json(entry);
+    } catch (err) {
+        console.error("Error recording capital:", err);
+        res.status(500).json({ error: "Failed to record capital" });
+    }
+};
+
+/** Remove a mistaken entry. Refused if removing an investment would leave the account negative. */
+export const deleteCapital = async (req: Request, res: Response): Promise<void> => {
+    const id = parseInt(req.params.capitalId);
+    if (!Number.isInteger(id)) { res.status(400).json({ error: "Invalid capital entry id" }); return; }
+    try {
+        const entry = await prisma.capitalEntry.findUnique({ where: { id }, include: capitalInclude });
+        if (!entry) { res.status(404).json({ error: "Capital entry not found" }); return; }
+        if (entry.type === "INVESTMENT") {
+            const balance = await computeAccountBalance(entry.accountId);
+            if (balance - entry.amount < -0.001) {
+                res.status(409).json({ error: `Removing this would leave "${entry.account.name}" at ${rs(balance - entry.amount)}. The money has already been used.` });
+                return;
+            }
+        }
+        await prisma.capitalEntry.delete({ where: { id } });
+        res.json({ message: "Capital entry deleted" });
+    } catch (err) {
+        console.error("Error deleting capital entry:", err);
+        res.status(500).json({ error: "Failed to delete capital entry" });
     }
 };

@@ -89,8 +89,33 @@ model Account {
   purchasePayments  PurchasePayment[]
   transfersFrom     AccountTransfer[]  @relation("TransfersFrom")
   transfersTo       AccountTransfer[]  @relation("TransfersTo")
+  capitalEntries    CapitalEntry[]
 
   @@map("accounts")
+}
+
+// Owner's capital: cash put into (INVESTMENT) or taken out of (WITHDRAWAL) a
+// cash/bank account. One-sided, unlike AccountTransfer. Amount is always
+// positive; the direction is the type.
+model CapitalEntry {
+  id        Int         @id @default(autoincrement())
+  accountId Int
+  type      CapitalType
+  amount    Float
+  note      String?
+  date      DateTime    @default(now())
+  userId    Int?
+  createdAt DateTime    @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, date])
+  @@map("capital_entries")
+}
+
+enum CapitalType {
+  INVESTMENT
+  WITHDRAWAL
 }
 
 // ==== ACCOUNT TRANSFERS ====
@@ -106,9 +131,7 @@ model AccountTransfer {
   toAccount   Account @relation("TransfersTo", fields: [toAccountId], references: [id])
 
   @@index([fromAccountId])
-
   @@index([toAccountId])
-
   @@map("account_transfers")
 }
 
@@ -136,6 +159,7 @@ model Customer {
   active      Boolean @default(true)
 
   sales           Sale[]
+  coupons         Coupon[]
   advanceBookings AdvanceBooking[]
   ledger          CustomerLedger[]
   payments        CustomerPayment[]
@@ -148,17 +172,17 @@ model Customer {
 
 // Every financial event that affects a customer's balance
 model CustomerLedger {
-  id          Int                @id @default(autoincrement())
-  customerId  Int
-  type        CustomerLedgerType
-  amount      Float              @default(0) // Legacy — kept for backward compat
-  debit       Float              @default(0) // Positive value when customer owes more
-  credit      Float              @default(0) // Positive value when customer owes less
+  id         Int                @id @default(autoincrement())
+  customerId Int
+  type       CustomerLedgerType
+  amount     Float              @default(0) // Legacy — kept for backward compat
+  debit      Float              @default(0) // Positive value when customer owes more
+  credit     Float              @default(0) // Positive value when customer owes less
 
   referenceId Int? // FK to Sale / SaleReturn / CustomerPayment id
   reference   String? // Human-readable e.g. "INV-0042", "PMT-0010"
   note        String?
-  createdAt   DateTime           @default(now())
+  createdAt   DateTime @default(now())
 
   customer Customer @relation(fields: [customerId], references: [id])
 
@@ -192,9 +216,7 @@ model CustomerPayment {
   createdAt DateTime @default(now())
 
   @@index([accountId])
-
   @@index([customerId])
-
   @@map("customer_payments")
 }
 
@@ -227,17 +249,17 @@ model Supplier {
 
 // Every financial event that affects a supplier's balance
 model SupplierLedger {
-  id          Int                @id @default(autoincrement())
-  supplierId  Int
-  type        SupplierLedgerType
-  amount      Float              @default(0) // Legacy — kept for backward compat
-  debit       Float              @default(0) // Positive value when we owe supplier more
-  credit      Float              @default(0) // Positive value when we owe supplier less
+  id         Int                @id @default(autoincrement())
+  supplierId Int
+  type       SupplierLedgerType
+  amount     Float              @default(0) // Legacy — kept for backward compat
+  debit      Float              @default(0) // Positive value when we owe supplier more
+  credit     Float              @default(0) // Positive value when we owe supplier less
 
   referenceId Int? // FK to Purchase / PurchaseReturn / SupplierPayment id
   reference   String? // Human-readable e.g. "PO-0011", "PMT-0007"
   note        String?
-  createdAt   DateTime           @default(now())
+  createdAt   DateTime @default(now())
 
   supplier Supplier @relation(fields: [supplierId], references: [id])
 
@@ -270,9 +292,7 @@ model SupplierPayment {
   createdAt DateTime @default(now())
 
   @@index([accountId])
-
   @@index([supplierId])
-
   @@map("supplier_payments")
 }
 
@@ -320,6 +340,7 @@ model TaxSchdule {
 model Product {
   id            Int     @id @default(autoincrement())
   name          String
+  nameUrdu      String? // Printed on Urdu invoices; English name used when empty
   brandId       Int?
   categoryId    Int
   reorderLevel  Int     @default(10)
@@ -351,13 +372,9 @@ model Product {
   taxSchdule    TaxSchdule?    @relation(fields: [taxSchduleId], references: [id])
 
   @@index([categoryId])
-
   @@index([brandId])
-
   @@index([active])
-
   @@index([name])
-
   @@map("products")
 }
 
@@ -382,9 +399,9 @@ model ProductVariant {
   advanceBookingItems AdvanceBookingItems[]
   packageItems        PackageItem[]
   promotionItems      PromotionItems[]
+  couponGifts         Coupon[]
 
   @@index([productId])
-
   @@map("product_variants")
 }
 
@@ -421,37 +438,43 @@ enum StockMovementType {
 
 // ==== SALES ====
 model Sale {
-  id           Int           @id @default(autoincrement())
-  customerId   Int?
-  totalAmount  Float
-  paidAmount   Float         @default(0) // Sum of all SalePayment.amount entries
-  taxAmount    Float         @default(0)
-  discount     Float         @default(0)
-  changeAmount Float         @default(0) // Change given to customer
-  userId       Int?
-  taxInvoiceId String?       @unique // Tax authority invoice number
-  note         String?
-  customer     Customer?     @relation(fields: [customerId], references: [id])
-  user         User?         @relation(fields: [userId], references: [id])
-  items        SaleItem[]
-  payments     SalePayment[] // Split payments across multiple accounts
+  id                Int           @id @default(autoincrement())
+  customerId        Int?
+  totalAmount       Float
+  paidAmount        Float         @default(0) // Sum of all SalePayment.amount entries
+  taxAmount         Float         @default(0)
+  discount          Float         @default(0)
+  // Bill-level promotion (a fixed amount off the whole invoice). Included in
+  // `discount`; kept separately so reports can tell promotions from manual discounts.
+  promotionId       Int?
+  promotion         Promotion?    @relation(fields: [promotionId], references: [id], onDelete: SetNull)
+  promotionDiscount Float         @default(0)
+  // Coupon redeemed on this bill. Included in `discount`; kept separately like the promotion part.
+  couponId          Int?
+  coupon            Coupon?       @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  couponDiscount    Float         @default(0)
+  changeAmount      Float         @default(0) // Change given to customer
+  userId            Int?
+  taxInvoiceId      String?       @unique // Tax authority invoice number
+  note              String?
+  customer          Customer?     @relation(fields: [customerId], references: [id])
+  user              User?         @relation(fields: [userId], references: [id])
+  items             SaleItem[]
+  payments          SalePayment[] // Split payments across multiple accounts
 
   // Self relation for tracking returns
-  parentSaleId Int?          @map("parent_sale_id")
-  parentSale   Sale?         @relation("SaleReturns", fields: [parentSaleId], references: [id], onDelete: Restrict)
-  returns      Sale[]        @relation("SaleReturns")
+  parentSaleId Int?   @map("parent_sale_id")
+  parentSale   Sale?  @relation("SaleReturns", fields: [parentSaleId], references: [id], onDelete: Restrict)
+  returns      Sale[] @relation("SaleReturns")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([createdAt])
-
   @@index([customerId])
-
   @@index([userId])
-
+  @@index([couponId])
   @@index([parentSaleId])
-
   @@map("sales")
 }
 
@@ -469,9 +492,7 @@ model SalePayment {
   createdAt DateTime @default(now())
 
   @@index([saleId])
-
   @@index([accountId])
-
   @@map("sale_payments")
 }
 
@@ -485,13 +506,18 @@ model SaleItem {
   totalPrice   Float // (unitPrice - discount) * quantity
   avgCostPrice Float @default(0) // Snapshot for profit calculation
 
+  // Promotion applied to this line. promotionDiscount is per unit and is
+  // already included in `discount`.
+  promotionId       Int?
+  promotion         Promotion? @relation(fields: [promotionId], references: [id], onDelete: SetNull)
+  promotionDiscount Float      @default(0)
+  couponGift        Boolean    @default(false) // free item a coupon gave
+
   sale    Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade)
   variant ProductVariant @relation(fields: [variantId], references: [id])
 
   @@index([saleId])
-
   @@index([variantId])
-
   @@map("sale_items")
 }
 
@@ -517,23 +543,18 @@ model Purchase {
   payments PurchasePayment[] // Split payments across multiple accounts
 
   // Self relation for tracking returns
-  parentPurchaseId Int?              @map("parent_purchase_id")
-  parentPurchase   Purchase?         @relation("PurchaseReturns", fields: [parentPurchaseId], references: [id], onDelete: Restrict)
-  returns          Purchase[]        @relation("PurchaseReturns")
+  parentPurchaseId Int?       @map("parent_purchase_id")
+  parentPurchase   Purchase?  @relation("PurchaseReturns", fields: [parentPurchaseId], references: [id], onDelete: Restrict)
+  returns          Purchase[] @relation("PurchaseReturns")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([date])
-
   @@index([supplierId])
-
   @@index([userId])
-
   @@index([accountId])
-
   @@index([parentPurchaseId])
-
   @@map("purchases")
 }
 
@@ -550,9 +571,7 @@ model PurchasePayment {
   createdAt DateTime @default(now())
 
   @@index([purchaseId])
-
   @@index([accountId])
-
   @@map("purchase_payments")
 }
 
@@ -571,9 +590,7 @@ model PurchaseItem {
   product  Product  @relation(fields: [productId], references: [id])
 
   @@index([purchaseId])
-
   @@index([productId])
-
   @@map("purchase_items")
 }
 
@@ -604,7 +621,6 @@ model PackageItem {
   variant ProductVariant @relation(fields: [variantId], references: [id])
 
   @@index([packageId])
-
   @@map("package_items")
 }
 
@@ -653,15 +669,15 @@ model Employee {
 // runtime from the sum of ledger entries, never stored on the model.
 // ------------------------------------------------------------------
 model EmployeeLedger {
-  id          Int                @id @default(autoincrement())
-  employeeId  Int
-  type        EmployeeLedgerType
-  amount      Float // Always positive; direction determined by type
+  id         Int                @id @default(autoincrement())
+  employeeId Int
+  type       EmployeeLedgerType
+  amount     Float // Always positive; direction determined by type
 
   referenceId Int? // FK to SalarySlip / EmployeeAdvance / Sale id
   reference   String? // Human-readable e.g. "SAL-2024-03", "ADV-0012", "INV-0055"
   note        String?
-  createdAt   DateTime           @default(now())
+  createdAt   DateTime @default(now())
 
   employee Employee @relation(fields: [employeeId], references: [id])
 
@@ -706,9 +722,7 @@ model EmployeeAdvance {
   createdAt DateTime @default(now())
 
   @@index([accountId])
-
   @@index([employeeId])
-
   @@map("employee_advances")
 }
 
@@ -777,9 +791,7 @@ model Expense {
   user    User?   @relation(fields: [userId], references: [id])
 
   @@index([date])
-
   @@index([accountId])
-
   @@map("expenses")
 }
 
@@ -829,7 +841,6 @@ model AdvanceBooking {
   updatedAt DateTime @updatedAt
 
   @@index([customerId])
-
   @@map("advance_bookings")
 }
 
@@ -844,7 +855,6 @@ model AdvanceBookingItems {
   variant ProductVariant @relation(fields: [variantId], references: [id])
 
   @@index([bookingId])
-
   @@map("advance_booking_items")
 }
 
@@ -869,11 +879,42 @@ model Promotion {
   active            Boolean            @default(true)
 
   promotionItems PromotionItems[]
+  sales          Sale[]
+  saleItems      SaleItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@map("promotions")
+}
+
+/// A code typed at the till for money off the bill. Uses are counted from the
+/// sales that carry its id, so deleting a sale gives the use back.
+model Coupon {
+  id                Int          @id @default(autoincrement())
+  code              String       @unique // stored uppercase
+  description       String?
+  discountType      DiscountType
+  discountValue     Float
+  maxDiscount       Float? // cap for a percentage coupon
+  minPurchaseAmount Float? // smallest bill (after item discounts and promotions) it applies to
+  startDate         DateTime
+  endDate           DateTime
+  usageLimit        Int? // total uses; null = unlimited
+  perCustomerLimit  Int? // uses per customer; null = unlimited
+  customerId        Int? // only this customer may use it
+  active            Boolean      @default(true)
+  giftVariantId     Int? // item given free from stock when the coupon applies
+  giftQty           Int          @default(1)
+
+  customer    Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  giftVariant ProductVariant? @relation(fields: [giftVariantId], references: [id], onDelete: SetNull)
+  sales       Sale[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("coupons")
 }
 
 model PromotionItems {

@@ -3,6 +3,7 @@ import { prisma } from "../prisma/prisma";
 import { getPaginationParams, createPaginatedResponse } from "../utils";
 import { submitSale, isSaleError, type SaleRequestInput } from "../services/sales";
 import { forRole } from "../utils/cost-visibility";
+import { saleKindOf, saleLedgerNote, saleReference } from "../utils/ledger-notes";
 
 export const listSales = async (req: Request, res: Response): Promise<void> => {
     const { page, pageSize, skip } = getPaginationParams(req);
@@ -89,6 +90,7 @@ export const getSale = async (req: Request, res: Response): Promise<void> => {
                 items: { include: { variant: { include: { product: true } } } },
                 payments: { include: { account: true } },
                 parentSale: { select: { id: true, taxInvoiceId: true } },
+                coupon: { select: { id: true, code: true } },
                 returns: {
                     include: {
                         items: { include: { variant: { include: { product: true } } } },
@@ -152,9 +154,8 @@ export const updateSale = async (req: Request, res: Response): Promise<void> => 
                     const amountDue = sale.totalAmount - sale.paidAmount;
                     if (amountDue !== 0) {
                         const isReturnTx = amountDue < 0;
-                        const message = isReturnTx
-                            ? `Customer returned items worth Rs ${Math.abs(amountDue)}`
-                            : `Bill amount Rs ${sale.totalAmount} with payments Rs ${sale.paidAmount} Invoice # ${sale.id}`;
+                        const kind = saleKindOf(sale);
+                        const itemCount = await tx.saleItem.count({ where: { saleId: sale.id } });
                         await tx.customerLedger.create({
                             data: {
                                 customerId: Number(customerId),
@@ -163,7 +164,16 @@ export const updateSale = async (req: Request, res: Response): Promise<void> => 
                                 debit: isReturnTx ? 0 : Math.abs(amountDue),
                                 credit: isReturnTx ? Math.abs(amountDue) : 0,
                                 referenceId: sale.id,
-                                reference: message,
+                                reference: saleReference(kind, sale.id),
+                                note: saleLedgerNote({
+                                    kind,
+                                    saleId: sale.id,
+                                    parentSaleId: sale.parentSaleId,
+                                    totalAmount: sale.totalAmount,
+                                    paidAmount: sale.paidAmount,
+                                    itemCount,
+                                    userNote: note !== undefined ? note : sale.note,
+                                }),
                             },
                         });
                     }

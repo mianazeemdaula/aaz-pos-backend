@@ -4,6 +4,7 @@ import { assertRefundDestination, assertReturnPolicy } from "./return-sale.rules
 import { assertCashierPolicy } from "./cashier-policy";
 import { classifyCart } from "./sale-lines";
 import { buildItems, computeTotals, linesSubtotal } from "./sale-pricing";
+import { recognisePromotions } from "./promotions";
 import type { PrepareContext, SalePlan } from "./types";
 import { badRequest } from "./errors";
 
@@ -22,6 +23,17 @@ export function prepareExchange(ctx: PrepareContext): SalePlan {
     if (!cart.isMixed) {
         throw badRequest("prepareExchange expects a cart with both selling and return lines");
     }
+
+    // Promotions cover the selling half only; returned lines are refunded at
+    // what was paid (recognisePromotions skips them).
+    const promo = recognisePromotions({
+        lines: ctx.lines,
+        variantMap: ctx.variantMap,
+        promotions: ctx.promotions,
+        isRepeatCustomer: ctx.isRepeatCustomer,
+        invoiceDiscount: ctx.discount,
+    });
+    const lines = promo.lines;
 
     // Which way the money flows decides how the exchange is settled. When the
     // goods coming back are worth more than the goods going out, the shop owes
@@ -55,17 +67,18 @@ export function prepareExchange(ctx: PrepareContext): SalePlan {
 
     // Sale half — cost price and discount, selling lines only.
     assertSalePricingPolicy({
-        lines: ctx.lines,
+        lines,
         variantMap: ctx.variantMap,
         discount: ctx.discount,
     });
 
     // What this cashier is allowed to change at the till — price overrides and
     // the discount ceiling. Enforced here rather than only in the browser.
+    // The part a running promotion covers is the shop's decision, not the cashier's.
     assertCashierPolicy({
-        lines: ctx.lines,
+        lines: promo.cashierLines,
         variantMap: ctx.variantMap,
-        invoiceDiscount: ctx.discount,
+        invoiceDiscount: promo.cashierInvoiceDiscount,
         policy: ctx.policy,
     });
 
@@ -76,16 +89,17 @@ export function prepareExchange(ctx: PrepareContext): SalePlan {
         parentSaleId: ctx.parentSaleId,
         note: ctx.note,
         discount: round2(ctx.discount),
+        billPromotion: promo.billPromotion,
         taxAmount: round2(ctx.taxAmount),
         totals: computeTotals({
-            lines: ctx.lines,
+            lines,
             discount: ctx.discount,
             taxAmount: ctx.taxAmount,
             payments: ctx.payments,
             allowChange: !refundDue,
         }),
-        items: buildItems(ctx.lines, ctx.variantMap),
-        lines: ctx.lines,
+        items: buildItems(lines, ctx.variantMap),
+        lines,
         variantMap: ctx.variantMap,
     };
 }

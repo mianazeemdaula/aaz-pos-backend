@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import dayjs from "dayjs";
 import { prisma } from "../../prisma/prisma";
+import { netPaymentTotal, signedPaymentAmount } from "../../services/payments/payment-postings";
 import {
     fmtDate,
     fmtCurrency,
@@ -8,6 +9,7 @@ import {
     sendReport,
 } from "./helpers";
 import type { TableCell } from "../../utils/pdf/report-spec";
+import { capitalCashEffect } from "../../services/accounts/capital";
 
 // Helper to format real transaction time (using createdAt when date has 00:00:00 UTC / date-only)
 function getDisplayTime(item: { createdAt?: Date | string; date?: Date | string }): string {
@@ -32,7 +34,7 @@ function getDisplayTime(item: { createdAt?: Date | string; date?: Date | string 
 async function computeBalancesForIdsBeforeDate(accountIds: number[], beforeDate: Date): Promise<Map<number, number>> {
     if (accountIds.length === 0) return new Map();
 
-    const [sp, cp, pp, ex, sup, sal, ea, trFrom, trTo, accounts] = await Promise.all([
+    const [sp, cp, pp, ex, sup, sal, ea, trFrom, trTo, accounts, cap] = await Promise.all([
         prisma.salePayment.groupBy({
             by: ["accountId"],
             where: { accountId: { in: accountIds }, createdAt: { lt: beforeDate } },
@@ -82,6 +84,11 @@ async function computeBalancesForIdsBeforeDate(accountIds: number[], beforeDate:
             where: { id: { in: accountIds } },
             select: { id: true, openingBalance: true }
         }),
+        prisma.capitalEntry.groupBy({
+            by: ["accountId", "type"],
+            where: { accountId: { in: accountIds }, date: { lt: beforeDate } },
+            _sum: { amount: true }
+        }),
     ]);
 
     const balances = new Map<number, number>(accounts.map(a => [a.id, a.openingBalance ?? 0]));
@@ -103,6 +110,7 @@ async function computeBalancesForIdsBeforeDate(accountIds: number[], beforeDate:
     for (const row of ea) balances.set(row.accountId, (balances.get(row.accountId) ?? 0) - (row._sum.amount ?? 0));
     for (const row of trFrom) balances.set(row.fromAccountId, (balances.get(row.fromAccountId) ?? 0) - (row._sum.amount ?? 0));
     for (const row of trTo) balances.set(row.toAccountId, (balances.get(row.toAccountId) ?? 0) + (row._sum.amount ?? 0));
+    for (const row of cap) balances.set(row.accountId, (balances.get(row.accountId) ?? 0) + capitalCashEffect(row.type, row._sum.amount ?? 0));
 
     return balances;
 }
@@ -124,6 +132,7 @@ export const getDailyReportPDF = async (req: Request, res: Response): Promise<vo
             employeeAdvances,
             accountTransfers,
             accountsList,
+            capitalEntries,
         ] = await Promise.all([
             prisma.sale.findMany({
                 where: { createdAt: { gte: startOfDay, lte: endOfDay } },
@@ -178,6 +187,11 @@ export const getDailyReportPDF = async (req: Request, res: Response): Promise<vo
                 orderBy: { createdAt: "asc" },
             }),
             prisma.account.findMany({ where: { active: true } }),
+            prisma.capitalEntry.findMany({
+                where: { date: { gte: startOfDay, lte: endOfDay } },
+                include: { account: { select: { name: true } } },
+                orderBy: { date: "asc" },
+            }),
         ]);
 
         // ── Segregate Sales & Returns ──
@@ -210,8 +224,9 @@ export const getDailyReportPDF = async (req: Request, res: Response): Promise<vo
 
         const totalExpenses = expenses.reduce((s, x) => s + x.amount, 0);
         const totalSalaries = salarySlips.reduce((s, x) => s + x.netPayable, 0);
-        const totalCustPayments = customerPayments.reduce((s, x) => s + x.amount, 0);
-        const totalSuppPayments = supplierPayments.reduce((s, x) => s + x.amount, 0);
+        // Net of refunds: customer refunds (SENT) and supplier refunds (RECEIVED) are subtracted.
+        const totalCustPayments = netPaymentTotal("customer", customerPayments);
+        const totalSuppPayments = netPaymentTotal("supplier", supplierPayments);
         const dailyRecurringExpenses = recurringExpenses.reduce((s, x) => {
             let amount = x.amount;
             if (x.frequency === 'MONTHLY') amount /= 30;
@@ -390,6 +405,14 @@ export const getDailyReportPDF = async (req: Request, res: Response): Promise<vo
             }
         }
 
+        // 9. Owner's capital
+        for (const c of capitalEntries) {
+            const acc = accountSummaryMap.get(c.accountId);
+            if (!acc) continue;
+            if (c.type === "WITHDRAWAL") acc.cashOut += c.amount;
+            else acc.cashIn += c.amount;
+        }
+
         let grandOpening = 0;
         let grandCashIn = 0;
         let grandCashOut = 0;
@@ -552,7 +575,7 @@ export const getDailyReportPDF = async (req: Request, res: Response): Promise<vo
                     getDisplayTime(cp),
                     cp.customer.name,
                     cp.account.name,
-                    fmtCurrency(cp.amount),
+                    fmtCurrency(signedPaymentAmount("customer", cp)),
                     cp.note ?? "",
                 ]),
                 totalRow: [{ text: "Total", colSpan: 4 }, fmtCurrency(totalCustPayments), ""],
@@ -575,7 +598,7 @@ export const getDailyReportPDF = async (req: Request, res: Response): Promise<vo
                     getDisplayTime(sp),
                     sp.supplier.name,
                     sp.account.name,
-                    fmtCurrency(sp.amount),
+                    fmtCurrency(signedPaymentAmount("supplier", sp)),
                     sp.note ?? "",
                 ]),
                 totalRow: [{ text: "Total", colSpan: 4 }, fmtCurrency(totalSuppPayments), ""],
@@ -631,6 +654,33 @@ export const getDailyReportPDF = async (req: Request, res: Response): Promise<vo
                 totalRow: [
                     { text: "Total", colSpan: 4 },
                     fmtCurrency(accountTransfers.reduce((s, x) => s + x.amount, 0)),
+                    "",
+                ],
+            });
+        }
+
+        if (capitalEntries.length > 0) {
+            report.section("Owner's Capital", `${capitalEntries.length} entr${capitalEntries.length === 1 ? "y" : "ies"}`);
+            report.table({
+                columns: [
+                    { label: "#", width: 28, align: "center" },
+                    { label: "Time", width: 62, align: "center" },
+                    { label: "Type", width: 90 },
+                    { label: "Account", width: "*" },
+                    { label: "Amount", width: 82, align: "right" },
+                    { label: "Note", width: 110 },
+                ],
+                rows: capitalEntries.map((c, i) => [
+                    String(i + 1),
+                    fmtDate(c.date, "hh:mm A"),
+                    c.type === "WITHDRAWAL" ? "Withdrawal" : "Investment",
+                    c.account.name,
+                    fmtCurrency(c.type === "WITHDRAWAL" ? -c.amount : c.amount),
+                    c.note ?? "",
+                ]),
+                totalRow: [
+                    { text: "Net", colSpan: 4 },
+                    fmtCurrency(capitalEntries.reduce((s, c) => s + capitalCashEffect(c.type, c.amount), 0)),
                     "",
                 ],
             });

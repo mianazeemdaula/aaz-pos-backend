@@ -1,4 +1,5 @@
 import type { SalePlan, VariantSnapshot } from "./types";
+import { saleLedgerNote, saleReference } from "../../utils/ledger-notes";
 
 /**
  * The side effects a sale plan implies, derived as plain data so their
@@ -21,7 +22,10 @@ export interface LedgerPosting {
     amount: number;
     debit: number;
     credit: number;
-    message: string;
+    /** Short document code, e.g. "INV-42". */
+    reference: string;
+    /** Full description shown on the ledger. */
+    note: string;
 }
 
 /**
@@ -71,8 +75,15 @@ export function ledgerPosting(plan: SalePlan, saleId: number): LedgerPosting | n
         amount: Math.abs(amountDue),
         debit: isCredit ? 0 : Math.abs(amountDue),
         credit: isCredit ? Math.abs(amountDue) : 0,
-        message: isCredit
-            ? `Customer returned items worth Rs ${Math.abs(amountDue)}`
-            : `Bill amount Rs ${plan.totals.totalAmount} with payments Rs ${plan.totals.netPaidAmount} Invoice # ${saleId}`,
+        reference: saleReference(plan.kind, saleId),
+        note: saleLedgerNote({
+            kind: plan.kind,
+            saleId,
+            parentSaleId: plan.parentSaleId,
+            totalAmount: plan.totals.totalAmount,
+            paidAmount: plan.totals.netPaidAmount,
+            itemCount: plan.items.length,
+            userNote: plan.note,
+        }),
     };
 }

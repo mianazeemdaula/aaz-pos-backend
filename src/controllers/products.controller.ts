@@ -2,8 +2,13 @@ import e, { Request, Response } from "express";
 import { prisma } from "../prisma/prisma";
 import { getPaginationParams, createPaginatedResponse } from "../utils/pagination";
 import { round2 } from "../utils/number";
+import { describeUsage, findProductUsage, type UsageItem } from "../services/products/product-usage";
 
 // ---- PRODUCTS ----
+
+/** Blank Urdu name → null (invoice falls back to English); undefined leaves it unchanged on update. */
+const cleanUrduName = (v: unknown): string | null | undefined =>
+    v === undefined ? undefined : (typeof v === "string" && v.trim()) || null;
 
 export const listProducts = async (req: Request, res: Response): Promise<void> => {
     const { page, pageSize, skip, q } = getPaginationParams(req);
@@ -63,7 +68,7 @@ export const getProduct = async (req: Request, res: Response): Promise<void> => 
 };
 
 export const createProduct = async (req: Request, res: Response): Promise<void> => {
-    const { name, brandId, categoryId, reorderLevel, allowNegative, imageUrl, hsCode, taxSchduleId, taxMethod, taxRate, active, isService, showBarcodePrice, isFavorite, saleBelowCost, variants, costPrice, stock } = req.body;
+    const { name, nameUrdu, brandId, categoryId, reorderLevel, allowNegative, imageUrl, hsCode, taxSchduleId, taxMethod, taxRate, active, isService, showBarcodePrice, isFavorite, saleBelowCost, variants, costPrice, stock } = req.body;
     if (!name || !categoryId) {
         res.status(400).json({ error: "name and categoryId are required" });
         return;
@@ -110,7 +115,7 @@ export const createProduct = async (req: Request, res: Response): Promise<void> 
         const initialStock = stock !== undefined && stock !== null ? Number(stock) : 0;
         const product = await prisma.product.create({
             data: {
-                name, brandId, categoryId,
+                name, nameUrdu: cleanUrduName(nameUrdu), brandId, categoryId,
                 reorderLevel, allowNegative, imageUrl, hsCode, taxSchduleId,
                 taxMethod, taxRate, active,
                 isService, showBarcodePrice, isFavorite, saleBelowCost,
@@ -172,7 +177,7 @@ export const createProduct = async (req: Request, res: Response): Promise<void> 
 
 export const updateProduct = async (req: Request, res: Response): Promise<void> => {
     const id = parseInt(req.params.id);
-    const { name, brandId, categoryId, reorderLevel, allowNegative, imageUrl, hsCode, taxSchduleId, taxMethod, taxRate, active, isService, showBarcodePrice, isFavorite, saleBelowCost, costPrice, stock } = req.body;
+    const { name, nameUrdu, brandId, categoryId, reorderLevel, allowNegative, imageUrl, hsCode, taxSchduleId, taxMethod, taxRate, active, isService, showBarcodePrice, isFavorite, saleBelowCost, costPrice, stock } = req.body;
     try {
         const currentProduct = await prisma.product.findUnique({ where: { id } });
         if (!currentProduct) {
@@ -222,7 +227,7 @@ export const updateProduct = async (req: Request, res: Response): Promise<void> 
             }
         }
 
-        const updateData: any = { name, brandId, categoryId, reorderLevel, allowNegative, imageUrl, hsCode, taxSchduleId, taxMethod, taxRate, active, isService, showBarcodePrice, isFavorite, saleBelowCost };
+        const updateData: any = { name, nameUrdu: cleanUrduName(nameUrdu), brandId, categoryId, reorderLevel, allowNegative, imageUrl, hsCode, taxSchduleId, taxMethod, taxRate, active, isService, showBarcodePrice, isFavorite, saleBelowCost };
         
         if (costPrice !== undefined && costPrice !== null) {
             updateData.avgCostPrice = round2(costPrice);
@@ -255,13 +260,52 @@ export const updateProduct = async (req: Request, res: Response): Promise<void> 
     }
 };
 
+/** Thrown inside a delete transaction to answer with a 4xx instead of a 500. */
+class DeleteBlocked extends Error {
+    constructor(public status: number, message: string, public usage: UsageItem[] = []) {
+        super(message);
+    }
+}
+
+/**
+ * Delete a product that nothing else refers to. Its variants and its own
+ * OPENING / ADJUSTMENT stock rows go with it. If any sale, purchase, package,
+ * promotion, booking or held cart uses it, the delete is refused with a 409
+ * that says where — deactivating the product is the way to retire it then.
+ */
 export const deleteProduct = async (req: Request, res: Response): Promise<void> => {
     const id = parseInt(req.params.id);
+    if (!Number.isInteger(id)) { res.status(400).json({ error: "Invalid product id" }); return; }
     try {
-        await prisma.product.delete({ where: { id } });
-        res.json({ message: "Product deleted" });
-    } catch {
-        res.status(500).json({ error: "Failed to delete product — it may be in use" });
+        const name = await prisma.$transaction(async (tx) => {
+            const product = await tx.product.findUnique({
+                where: { id },
+                select: { name: true, variants: { select: { id: true } } },
+            });
+            if (!product) throw new DeleteBlocked(404, "Product not found");
+
+            const usage = await findProductUsage(tx, { productId: id, variantIds: product.variants.map((v) => v.id) });
+            if (usage.length > 0) {
+                throw new DeleteBlocked(
+                    409,
+                    `"${product.name}" can't be deleted: it is used in ${describeUsage(usage)}. Mark it inactive instead.`,
+                    usage,
+                );
+            }
+
+            await tx.stockMovement.deleteMany({ where: { productId: id } });
+            await tx.productVariant.deleteMany({ where: { productId: id } });
+            await tx.product.delete({ where: { id } });
+            return product.name;
+        });
+        res.json({ message: `Product "${name}" deleted` });
+    } catch (err) {
+        if (err instanceof DeleteBlocked) {
+            res.status(err.status).json({ error: err.message, usage: err.usage });
+            return;
+        }
+        console.error("Error deleting product:", err);
+        res.status(500).json({ error: "Failed to delete product" });
     }
 };
 
@@ -501,13 +545,52 @@ export const updateVariant = async (req: Request, res: Response): Promise<void> 
     }
 };
 
+/**
+ * Delete one variant that nothing refers to. A product keeps at least one
+ * variant; if the default one goes, the next remaining variant becomes default.
+ */
 export const deleteVariant = async (req: Request, res: Response): Promise<void> => {
+    const productId = parseInt(req.params.id);
     const id = parseInt(req.params.variantId);
+    if (!Number.isInteger(id)) { res.status(400).json({ error: "Invalid variant id" }); return; }
     try {
-        await prisma.productVariant.delete({ where: { id } });
+        await prisma.$transaction(async (tx) => {
+            const variant = await tx.productVariant.findUnique({ where: { id }, select: { id: true, name: true, productId: true, isDefault: true } });
+            if (!variant || (Number.isInteger(productId) && variant.productId !== productId)) {
+                throw new DeleteBlocked(404, "Variant not found");
+            }
+
+            const siblings = await tx.productVariant.findMany({
+                where: { productId: variant.productId, id: { not: id } },
+                select: { id: true },
+                orderBy: { id: "asc" },
+            });
+            if (siblings.length === 0) {
+                throw new DeleteBlocked(409, "A product needs at least one variant. Delete the product instead.");
+            }
+
+            const usage = await findProductUsage(tx, { productId: null, variantIds: [id] });
+            if (usage.length > 0) {
+                throw new DeleteBlocked(
+                    409,
+                    `Variant "${variant.name}" can't be deleted: it is used in ${describeUsage(usage)}.`,
+                    usage,
+                );
+            }
+
+            await tx.productVariant.delete({ where: { id } });
+            if (variant.isDefault) {
+                await tx.productVariant.update({ where: { id: siblings[0].id }, data: { isDefault: true } });
+            }
+        });
         res.json({ message: "Variant deleted" });
-    } catch {
-        res.status(500).json({ error: "Failed to delete variant — it may be in use" });
+    } catch (err) {
+        if (err instanceof DeleteBlocked) {
+            res.status(err.status).json({ error: err.message, usage: err.usage });
+            return;
+        }
+        console.error("Error deleting variant:", err);
+        res.status(500).json({ error: "Failed to delete variant" });
     }
 };
 

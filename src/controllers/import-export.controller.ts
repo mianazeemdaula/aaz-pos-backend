@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { round2 } from "../utils/number";
 import { prisma } from "../prisma/prisma";
 import { computeAllCustomerBalances, computeAllSupplierBalances } from "../utils/balance";
+import { openingBalanceNote } from "../utils/ledger-notes";
 
 // ── CSV Helpers ──────────────────────────────────────────────────────────────
 
@@ -388,7 +389,7 @@ export const importCustomers = async (req: Request, res: Response): Promise<void
                                 type: 'OPENING_BALANCE',
                                 debit: ob > 0 ? ob : 0,
                                 credit: ob < 0 ? Math.abs(ob) : 0,
-                                note: 'Opening balance',
+                                note: openingBalanceNote("customer", ob > 0 ? ob : 0, ob < 0 ? Math.abs(ob) : 0),
                             },
                         });
                     }
@@ -446,7 +447,7 @@ export const importSuppliers = async (req: Request, res: Response): Promise<void
                                 type: 'OPENING_BALANCE',
                                 debit: ob > 0 ? ob : 0,
                                 credit: ob < 0 ? Math.abs(ob) : 0,
-                                note: 'Opening balance',
+                                note: openingBalanceNote("supplier", ob > 0 ? ob : 0, ob < 0 ? Math.abs(ob) : 0),
                             },
                         });
                     }

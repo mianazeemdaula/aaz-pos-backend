@@ -1,6 +1,8 @@
 import { prisma } from "../../prisma/prisma";
-import type { ParentSaleSnapshot, SaleLine, SalePlan, VariantMap, VariantSnapshot } from "./types";
+import type { ParentSaleSnapshot, PromotionSnapshot, SaleLine, SalePlan, VariantMap, VariantSnapshot } from "./types";
+import { activePromotionWhere } from "../../utils/promotion-dates";
 import { badRequest } from "./errors";
+import { couponRejection, type CouponSnapshot } from "./coupons";
 import { uniqueVariantIds } from "./sale-lines";
 import { ledgerPosting, stockPostings } from "./sale-postings";
 import { resolveCashierPolicy, UNRESTRICTED, type CashierPolicy } from "./cashier-policy";
@@ -78,6 +80,25 @@ const saleInclude = {
  */
 export async function persistSalePlan(plan: SalePlan) {
     return prisma.$transaction(async (tx) => {
+        if (plan.coupon) {
+            // Lock the coupon so two tills cannot both take its last use.
+            await tx.$queryRaw`SELECT id FROM coupons WHERE id = ${plan.coupon.couponId} FOR UPDATE`;
+            const coupon = await tx.coupon.findUnique({ where: { id: plan.coupon.couponId } });
+            if (!coupon) throw badRequest(`Coupon ${plan.coupon.code} not found`);
+            const [total, byCustomer] = await Promise.all([
+                tx.sale.count({ where: { couponId: coupon.id } }),
+                plan.customerId
+                    ? tx.sale.count({ where: { couponId: coupon.id, customerId: plan.customerId } })
+                    : Promise.resolve(0),
+            ]);
+            const rejection = couponRejection(coupon, {
+                now: new Date(),
+                customerId: plan.customerId,
+                usage: { total, byCustomer },
+            });
+            if (rejection) throw badRequest(rejection);
+        }
+
         const sale = await tx.sale.create({
             data: {
                 customerId: plan.customerId,
@@ -86,6 +107,10 @@ export async function persistSalePlan(plan: SalePlan) {
                 paidAmount: plan.totals.netPaidAmount,
                 taxAmount: plan.taxAmount,
                 discount: plan.discount,
+                promotionId: plan.billPromotion?.promotionId ?? null,
+                promotionDiscount: plan.billPromotion?.amount ?? 0,
+                couponId: plan.coupon?.couponId ?? null,
+                couponDiscount: plan.coupon?.amount ?? 0,
                 changeAmount: plan.totals.changeAmount,
                 note: plan.note,
                 parentSaleId: plan.parentSaleId,
@@ -123,13 +148,45 @@ export async function persistSalePlan(plan: SalePlan) {
                     debit: ledger.debit,
                     credit: ledger.credit,
                     referenceId: sale.id,
-                    reference: ledger.message,
+                    reference: ledger.reference,
+                    note: ledger.note,
                 },
             });
         }
 
         return sale;
     });
+}
+
+/** Promotions running at `now`, in the shape the promotion engine needs. */
+export async function loadActivePromotions(now: Date): Promise<PromotionSnapshot[]> {
+    const rows = await prisma.promotion.findMany({
+        where: activePromotionWhere(now),
+        include: { promotionItems: { select: { variantId: true } } },
+    });
+    return rows.map((p) => ({
+        id: p.id,
+        name: p.name,
+        discountType: p.discountType,
+        discountValue: p.discountValue,
+        conditionType: p.conditionType,
+        minPurchaseAmount: p.minPurchaseAmount,
+        variantIds: p.promotionItems.map((i) => i.variantId),
+    }));
+}
+
+/** The coupon with this (normalised) code, or null. */
+export async function loadCouponByCode(code: string): Promise<CouponSnapshot | null> {
+    return prisma.coupon.findUnique({ where: { code } });
+}
+
+/** Has this customer bought before? Unlocks REPEAT_CUSTOMERS promotions. */
+export async function loadIsRepeatCustomer(customerId: number): Promise<boolean> {
+    const prior = await prisma.sale.findFirst({
+        where: { customerId, parentSaleId: null, totalAmount: { gt: 0 } },
+        select: { id: true },
+    });
+    return prior !== null;
 }
 
 /** Global app settings — the un-prefixed rows in the settings table. */

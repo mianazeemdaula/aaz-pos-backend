@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import dayjs from "dayjs";
 import { prisma } from "../../prisma/prisma";
+import { netPaymentTotal, signedPaymentAmount } from "../../services/payments/payment-postings";
 import {
     fmtDate,
     fmtCurrency,
@@ -142,7 +143,7 @@ export const getSupplierBusinessReportPDF = async (req: Request, res: Response):
         const totalPurchases = regularPurchases.reduce((s, p) => s + p.totalAmount, 0);
         const totalPaid = regularPurchases.reduce((s, p) => s + p.paidAmount, 0);
         const totalReturns = returns.reduce((s, p) => s + p.totalAmount, 0);
-        const totalPayments = payments.reduce((s, p) => s + p.amount, 0);
+        const totalPayments = netPaymentTotal("supplier", payments);
         const totalItems = regularPurchases.reduce((s, p) => s + (p.items?.length ?? 0), 0);
         const netBusiness = totalPurchases - totalReturns;
         const currentBalance = await computeSupplierBalance(supplierId);
@@ -237,7 +238,7 @@ export const getSupplierBusinessReportPDF = async (req: Request, res: Response):
                     String(i + 1),
                     fmtDate(p.date),
                     p.account?.name ?? "N/A",
-                    fmtCurrency(p.amount),
+                    fmtCurrency(signedPaymentAmount("supplier", p)),
                 ]),
                 totalRow: [{ text: "Total Payments", colSpan: 3 }, fmtCurrency(totalPayments)],
             });

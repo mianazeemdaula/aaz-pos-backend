@@ -1,8 +1,10 @@
 import { normalizeLines } from "./sale-lines";
 import type { CashierPolicy } from "./cashier-policy";
+import type { CouponSnapshot } from "./coupons";
 import type {
     ParentSaleSnapshot,
     PrepareContext,
+    PromotionSnapshot,
     RawPaymentInput,
     SaleLine,
     SaleRequestInput,
@@ -42,6 +44,10 @@ export function buildPrepareContext(args: {
     parentSale: ParentSaleSnapshot | null;
     userId: number | null;
     policy: CashierPolicy;
+    promotions?: PromotionSnapshot[];
+    isRepeatCustomer?: boolean;
+    coupon?: CouponSnapshot | null;
+    now?: Date;
 }): PrepareContext {
     const { input } = args;
     return {
@@ -56,5 +62,9 @@ export function buildPrepareContext(args: {
         taxAmount: toNumberOrZero(input.taxAmount),
         payments: normalizePayments(input.payments),
         policy: args.policy,
+        promotions: args.promotions ?? [],
+        isRepeatCustomer: args.isRepeatCustomer ?? false,
+        coupon: args.coupon ?? null,
+        now: args.now ?? new Date(),
     };
 }

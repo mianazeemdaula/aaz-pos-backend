@@ -90,11 +90,9 @@ export function assertReturnPolicy(args: {
     customerId: number | null;
     hasPayments: boolean;
     /**
-     * Standalone refunds must cite the invoice they reverse — that is the only
-     * record of what was sold and how much of it is still returnable.
-     * An exchange does not: the goods are swapped at the counter and the refund
-     * is settled against the new purchase in the same transaction, so the
-     * cashier may not have the original receipt to hand.
+     * Whether the cart must cite the invoice it reverses. Neither returns nor
+     * exchanges require it today (the till treats the invoice # as optional);
+     * when one is cited, the return is checked against it in full.
      */
     requireParentReference: boolean;
     /** Pure-return carts need a refund destination; exchanges settle against the sale half. */

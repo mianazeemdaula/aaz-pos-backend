@@ -62,6 +62,17 @@ if (fs.existsSync(prismaMigrationsSrc)) {
     console.log('✓ Copied prisma migrations to build directory');
 }
 
+// Copy the schema manifest (written by `npm run migration:check`) so the exe
+// can check the client's database at startup and with --check-schema.
+const schemaManifestSrc = path.join(rootDir, 'src', 'prisma', 'expected-schema.json');
+if (fs.existsSync(schemaManifestSrc)) {
+    fs.mkdirSync(path.join(buildDir, 'prisma'), { recursive: true });
+    fs.copyFileSync(schemaManifestSrc, path.join(buildDir, 'prisma', 'expected-schema.json'));
+    console.log('✓ Copied schema manifest to build directory');
+} else {
+    console.warn('! No src/prisma/expected-schema.json — run npm run migration:check; the exe will skip its schema check');
+}
+
 // Create README.txt for distribution
 const readmeContent = `Cold Storage Application
 ========================================
@@ -70,8 +81,15 @@ Installation Instructions:
 --------------------------
 1. Run setup.bat to create your .env configuration file
 2. Edit the .env file with your database credentials
-3. Run cold-storage.exe --migrate --seed (first-time setup / schema + seed updates)
-4. Run cold-storage.exe to start the application
+3. Run posserver.exe --migrate --seed (first-time setup / schema + seed updates)
+4. Run posserver.exe to start the application
+
+Updating to a new version:
+--------------------------
+1. Take a backup.
+2. Run posserver.exe --migrate   (applies only the new migrations, then checks the schema)
+3. Run posserver.exe --check-schema at any time to confirm the database matches this version.
+   The app also checks at startup and prints what is missing.
 
 Configuration:
 --------------

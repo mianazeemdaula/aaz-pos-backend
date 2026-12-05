@@ -17,6 +17,7 @@ import salarySlipsRouter from "./salary-slips.routes";
 import recurringExpensesRouter from "./recurring-expenses.routes";
 import advanceBookingsRouter from "./advance-bookings.routes";
 import promotionsRouter from "./promotions.routes";
+import couponsRouter from "./coupons.routes";
 import heldTransactionsRouter from "./held-transactions.routes";
 import reportsRouter from "./reports.routes";
 import stockMovementsRouter from "./stock-movements.routes";
@@ -40,6 +41,7 @@ const MODULE_ROUTERS: Record<string, Router> = {
     "/customers": customersRouter,
     "/suppliers": suppliersRouter,
     "/promotions": promotionsRouter,
+    "/coupons": couponsRouter,
     "/tax-schedules": taxSchedulesRouter,
     "/sales": salesRouter,
     "/purchases": purchasesRouter,

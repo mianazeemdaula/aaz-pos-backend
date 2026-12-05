@@ -1,5 +1,6 @@
 import type { Prisma } from "../../generated/client/client";
 import { round2 } from "../../utils";
+import { purchaseLedgerNote } from "../../utils/ledger-notes";
 import {
     type PurchaseLine, type RawPurchaseItem,
     parsePurchaseItems, validatePurchaseLines, purchaseTotal, purchaseItemRows, baseUnitCost, receiveAvgCost,
@@ -199,10 +200,16 @@ export async function editPurchase(tx: Prisma.TransactionClient, id: number, inp
                 debit: isCredit ? 0 : Math.abs(amountDue),
                 credit: isCredit ? Math.abs(amountDue) : 0,
                 referenceId: id,
-                reference: isCredit
-                    ? `Supplier returned items worth Rs ${Math.abs(amountDue)}`
-                    : `Bill amount Rs ${totalAmount} with payments Rs ${paidAmount} Purchase Order # ${id}`,
-                note: "Edited",
+                reference: `PO-${id}`,
+                note: purchaseLedgerNote({
+                    purchaseId: id,
+                    invoiceNo: input.invoiceNo === undefined ? purchase.invoiceNo : input.invoiceNo || null,
+                    totalAmount,
+                    paidAmount,
+                    itemCount: lines.length,
+                    userNote: input.note === undefined ? purchase.note : input.note ? String(input.note) : null,
+                    edited: true,
+                }),
                 createdAt: oldLedger?.createdAt ?? purchase.createdAt,
             },
         });

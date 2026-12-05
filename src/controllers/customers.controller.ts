@@ -2,6 +2,8 @@ import { Request, Response } from "express";
 import { prisma } from "../prisma/prisma";
 import { getPaginationParams, createPaginatedResponse } from "../utils/pagination";
 import { computeCustomerBalance, computeAllCustomerBalances, computeRunningBalances } from "../utils/balance";
+import { buildPaymentPosting, paymentBalanceEffect, type PaymentPosting } from "../services/payments/payment-postings";
+import { manualEntryNote, openingBalanceNote, paymentLedgerNote } from "../utils/ledger-notes";
 
 // ---- CUSTOMERS ----
 
@@ -126,7 +128,7 @@ export const createCustomer = async (req: Request, res: Response): Promise<void>
                         type: 'OPENING_BALANCE',
                         debit,
                         credit,
-                        note: 'Opening balance',
+                        note: openingBalanceNote("customer", debit, credit),
                     },
                 });
                 return c;
@@ -232,7 +234,10 @@ export const createCustomerLedgerEntry = async (req: Request, res: Response): Pr
         const entryCredit = credit ? Math.abs(credit) : (isCredit ? absAmount : 0);
 
         const entry = await prisma.customerLedger.create({
-            data: { customerId, type, amount: absAmount, debit: entryDebit, credit: entryCredit, note, reference, referenceId },
+            data: {
+                customerId, type, amount: absAmount, debit: entryDebit, credit: entryCredit, reference, referenceId,
+                note: manualEntryNote(type, entryDebit, entryCredit, reference, note),
+            },
         });
         res.status(201).json(entry);
     } catch {
@@ -287,9 +292,16 @@ export const listAllCustomerPayments = async (req: Request, res: Response): Prom
 
 export const createCustomerPayment = async (req: Request, res: Response): Promise<void> => {
     const customerId = parseInt(req.params.id);
-    const { amount, accountId, note, date, type } = req.body;
-    if (!amount || !accountId) {
+    const { amount: rawAmount, accountId, note, date, type } = req.body;
+    if (rawAmount === undefined || rawAmount === null || rawAmount === "" || !accountId) {
         res.status(400).json({ error: "amount and accountId are required" });
+        return;
+    }
+    let posting: PaymentPosting;
+    try {
+        posting = buildPaymentPosting("customer", rawAmount, type);
+    } catch (e) {
+        res.status(400).json({ error: (e as Error).message });
         return;
     }
     try {
@@ -307,29 +319,26 @@ export const createCustomerPayment = async (req: Request, res: Response): Promis
                 paymentDate = d;
             }
         }
-        const pType = type === "SENT" ? "SENT" : "RECEIVED";
-
-        let debit = 0;
-        let credit = 0;
-        if (pType === "SENT") {
-            debit = Math.abs(amount);
-        } else {
-            credit = Math.abs(amount);
-        }
-
         const payment = await prisma.$transaction(async (tx) => {
             const createdPayment = await tx.customerPayment.create({
-                data: { customerId, amount: Math.abs(amount), type: pType, accountId, note, date: paymentDate },
+                data: { customerId, amount: posting.amount, type: posting.type, accountId, note, date: paymentDate },
                 include: { account: true },
             });
             await tx.customerLedger.create({
                 data: {
                     customerId,
-                    type: pType === "SENT" ? "REFUND" : "PAYMENT",
-                    amount: Math.abs(amount),
-                    debit,
-                    credit,
-                    note,
+                    type: posting.ledgerType,
+                    amount: posting.amount,
+                    debit: posting.debit,
+                    credit: posting.credit,
+                    note: paymentLedgerNote({
+                        party: "customer",
+                        paymentId: createdPayment.id,
+                        amount: posting.amount,
+                        isRefund: posting.isRefund,
+                        account: createdPayment.account,
+                        userNote: note,
+                    }),
                     referenceId: createdPayment.id,
                     reference: `PMT-${createdPayment.id}`,
                 },
@@ -381,9 +390,7 @@ async function enrichPaymentWithCustomerBalances(payment: any) {
         });
         newBalance = (aggUpto._sum.debit ?? 0) - (aggUpto._sum.credit ?? 0);
         
-        const debit = payment.type === "SENT" ? payment.amount : 0;
-        const credit = payment.type === "RECEIVED" ? payment.amount : 0;
-        previousBalance = newBalance - (debit - credit);
+        previousBalance = newBalance - paymentBalanceEffect("customer", payment.type, payment.amount);
     }
 
     // Attach to payment

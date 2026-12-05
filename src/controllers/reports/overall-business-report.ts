@@ -13,6 +13,7 @@ import {
     computeAllCustomerBalances,
     computeAllSupplierBalances
 } from "../../utils/balance";
+import { capitalCashEffect } from "../../services/accounts/capital";
 
 export const getOverallBusinessReportPDF = async (req: Request, res: Response): Promise<void> => {
     const fromStr = (req.query.from as string) ?? dayjs().startOf("month").format("YYYY-MM-DD");
@@ -84,13 +85,18 @@ export const getOverallBusinessReportPDF = async (req: Request, res: Response): 
             }
         }
 
+        // Returns are stored as sales with a NEGATIVE total and negative line
+        // quantities. Negate them here so `returnSales` / `returnCogs` are
+        // positive amounts and `gross − returns` is correct. (Adding the signed
+        // value used to count every return as extra revenue.) An exchange is a
+        // child sale with a positive net, which correctly lowers the figure.
         let returnSales = 0;
         let returnCogs = 0;
         for (const r of saleReturns) {
-            returnSales += r.totalAmount;
+            returnSales -= r.totalAmount;
             for (const item of r.items) {
                 const itemCogs = safeAvgCost(item.avgCostPrice ?? 0, item.unitPrice) * item.quantity;
-                returnCogs += itemCogs;
+                returnCogs -= itemCogs; // quantity is negative on a return line
             }
         }
 
@@ -130,7 +136,7 @@ export const getOverallBusinessReportPDF = async (req: Request, res: Response): 
         }).sort((a, b) => b.balance - a.balance);
 
         // 4. Cash & Bank Account Balances
-        const [salePmts, custPmts, purPmts, expPmts, suppPmts, salPmts, advPmts, trFrom, trTo] = await Promise.all([
+        const [salePmts, custPmts, purPmts, expPmts, suppPmts, salPmts, advPmts, trFrom, trTo, capital] = await Promise.all([
             prisma.salePayment.groupBy({ by: ["accountId"], _sum: { amount: true } }),
             prisma.customerPayment.groupBy({ by: ["accountId", "type"], _sum: { amount: true } }),
             prisma.purchasePayment.groupBy({ by: ["accountId"], _sum: { amount: true } }),
@@ -140,10 +146,12 @@ export const getOverallBusinessReportPDF = async (req: Request, res: Response): 
             prisma.employeeAdvance.groupBy({ by: ["accountId"], _sum: { amount: true } }),
             prisma.accountTransfer.groupBy({ by: ["fromAccountId"], _sum: { amount: true } }),
             prisma.accountTransfer.groupBy({ by: ["toAccountId"], _sum: { amount: true } }),
+            prisma.capitalEntry.groupBy({ by: ["accountId", "type"], _sum: { amount: true } }),
         ]);
 
         const acctMap = new Map<number, number>();
-        accounts.forEach(a => acctMap.set(a.id, 0));
+        // Start from each account's opening balance, as the Accounts page does.
+        accounts.forEach(a => acctMap.set(a.id, a.openingBalance ?? 0));
 
         for (const row of salePmts) acctMap.set(row.accountId, (acctMap.get(row.accountId) ?? 0) + (row._sum.amount ?? 0));
         for (const row of custPmts) {
@@ -160,6 +168,7 @@ export const getOverallBusinessReportPDF = async (req: Request, res: Response): 
         for (const row of advPmts) acctMap.set(row.accountId, (acctMap.get(row.accountId) ?? 0) - (row._sum.amount ?? 0));
         for (const row of trFrom) acctMap.set(row.fromAccountId, (acctMap.get(row.fromAccountId) ?? 0) - (row._sum.amount ?? 0));
         for (const row of trTo) acctMap.set(row.toAccountId, (acctMap.get(row.toAccountId) ?? 0) + (row._sum.amount ?? 0));
+        for (const row of capital) acctMap.set(row.accountId, (acctMap.get(row.accountId) ?? 0) + capitalCashEffect(row.type, row._sum.amount ?? 0));
 
         const totalCashAndBank = accounts.filter(a => a.type === 'ASSET').reduce((sum, a) => sum + (acctMap.get(a.id) ?? 0), 0);
 

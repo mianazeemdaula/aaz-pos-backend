@@ -1,4 +1,5 @@
 import type { CashierPolicy } from "./cashier-policy";
+import type { AppliedCoupon, CouponSnapshot } from "./coupons";
 
 /** Shared types for the sales / return pipeline. */
 
@@ -25,6 +26,8 @@ export interface SaleRequestInput {
     taxAmount?: number | string | null;
     parentSaleId?: number | string | null;
     note?: string | null;
+    /** Coupon code the cashier applied; its amount is inside `discount`. */
+    couponCode?: string | null;
 }
 
 /** An item line after parsing/validation. `qty < 0` means the line is a return. */
@@ -35,6 +38,29 @@ export interface SaleLine {
     /** Per-unit discount amount (already resolved to currency by the caller). */
     discount: number;
     isReturn: boolean;
+    /** Promotion applied to this line (set by recognisePromotions, never by the client). */
+    promotionId?: number | null;
+    /** Per-unit promotion amount — already included in `discount`. */
+    promotionDiscount?: number;
+}
+
+/** An active promotion, in the shape the promotion engine needs. */
+export interface PromotionSnapshot {
+    id: number;
+    name: string;
+    discountType: "PERCENTAGE" | "FIXED_AMOUNT";
+    discountValue: number;
+    conditionType: "ALL_CUSTOMERS" | "MINIMUM_PURCHASE" | "REPEAT_CUSTOMERS" | "PRODUCT_SPECIFIC";
+    minPurchaseAmount: number | null;
+    /** Variants the promotion is limited to. Empty = every product. */
+    variantIds: number[];
+}
+
+/** A bill-level promotion: a fixed amount off the whole invoice. */
+export interface BillPromotion {
+    promotionId: number;
+    name: string;
+    amount: number;
 }
 
 /** Minimal shape of a product variant the rules need. Keeps rules DB-agnostic (and testable). */
@@ -95,6 +121,10 @@ export interface PreparedItem {
     discount: number;
     totalPrice: number;
     avgCostPrice: number;
+    promotionId: number | null;
+    promotionDiscount: number;
+    /** Free item a coupon gave (price 0, stock and cost still count). */
+    couponGift?: boolean;
 }
 
 export interface SaleTotals {
@@ -112,7 +142,12 @@ export interface SalePlan {
     userId: number | null;
     parentSaleId: number | null;
     note: string | null;
+    /** Invoice discount: the cashier's own plus any bill-level promotion. */
     discount: number;
+    /** The bill-level promotion inside `discount`, if one applied. */
+    billPromotion: BillPromotion | null;
+    /** The coupon inside `discount`, if one applied (sales only). */
+    coupon?: AppliedCoupon | null;
     taxAmount: number;
     totals: SaleTotals;
     items: PreparedItem[];
@@ -134,4 +169,12 @@ export interface PrepareContext {
     payments: RawPaymentInput[];
     /** Till limits for the user posting this sale. */
     policy: CashierPolicy;
+    /** Promotions running right now. */
+    promotions: PromotionSnapshot[];
+    /** The customer has bought before — unlocks REPEAT_CUSTOMERS promotions. */
+    isRepeatCustomer: boolean;
+    /** Coupon the cashier applied, looked up by its code. */
+    coupon?: CouponSnapshot | null;
+    /** When the sale is being rung up (coupon validity). */
+    now?: Date;
 }

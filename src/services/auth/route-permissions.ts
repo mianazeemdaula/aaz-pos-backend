@@ -39,6 +39,13 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
     { path: "/suppliers", label: "Suppliers", module: "suppliers", options: { readableBy: CATALOGUE_READERS } },
     { path: "/promotions", label: "Promotions", module: "promotions", options: { readableBy: CATALOGUE_READERS } },
     {
+        path: "/coupons",
+        label: "Coupons",
+        module: "promotions",
+        options: { readableBy: CATALOGUE_READERS },
+        note: "Managed with promotions; the till reads /coupons/available to apply the best one itself.",
+    },
+    {
         path: "/tax-schedules",
         label: "Tax schedules",
         module: "settings",

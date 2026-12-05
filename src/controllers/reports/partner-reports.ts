@@ -16,6 +16,25 @@ import {
     computeAllSupplierBalances,
 } from "../../utils/balance";
 
+/**
+ * Debit / credit of a customer or supplier ledger row. The stored debit and
+ * credit columns are the truth: an opening balance, a customer refund or a
+ * supplier refund is a debit even though its type is not a "debit type", and
+ * opening balances are saved with amount = 0. Only legacy rows that carry
+ * neither column fall back to the type and the old `amount` field.
+ */
+function ledgerSides(
+    entry: { type: string; amount: number; debit: number; credit: number },
+    debitTypes: string[],
+): { debit: number; credit: number } {
+    if ((entry.debit ?? 0) > 0 || (entry.credit ?? 0) > 0) {
+        return { debit: entry.debit ?? 0, credit: entry.credit ?? 0 };
+    }
+    const isDebit = debitTypes.includes(entry.type);
+    return { debit: isDebit ? entry.amount : 0, credit: isDebit ? 0 : entry.amount };
+}
+
+
 /* ------------------------------------------------------------------ */
 /* Shared ledger rendering                                             */
 /* ------------------------------------------------------------------ */
@@ -285,9 +304,7 @@ export const getCustomerStatementPDF = async (req: Request, res: Response): Prom
         const debitTypes = ["SALE", "ADJUSTMENT_DR"];
         let runningBalance = openingBalance;
         const ledgerRows: LedgerRow[] = ledgerEntries.map((entry) => {
-            const isDebit = debitTypes.includes(entry.type);
-            const debit = isDebit ? entry.amount : 0;
-            const credit = !isDebit ? entry.amount : 0;
+            const { debit, credit } = ledgerSides(entry, debitTypes);
             runningBalance += debit - credit;
             return {
                 createdAt: entry.createdAt,
@@ -391,9 +408,7 @@ export const getSupplierStatementPDF = async (req: Request, res: Response): Prom
         const debitTypes = ["PURCHASE", "ADJUSTMENT_DR"];
         let runningBalance = openingBalance;
         const ledgerRows: LedgerRow[] = ledgerEntries.map((entry) => {
-            const isDebit = debitTypes.includes(entry.type);
-            const debit = isDebit ? entry.amount : 0;
-            const credit = !isDebit ? entry.amount : 0;
+            const { debit, credit } = ledgerSides(entry, debitTypes);
             runningBalance += debit - credit;
             return {
                 createdAt: entry.createdAt,
@@ -500,8 +515,7 @@ export const getCustomerLedgerReportPDF = async (req: Request, res: Response): P
         let totalCredit = 0;
         let runningBalance = openingBalance;
         const ledgerRows: LedgerRow[] = entries.map((entry) => {
-            const debit = entry.debit || (debitTypes.includes(entry.type) ? entry.amount : 0);
-            const credit = entry.credit || (!debitTypes.includes(entry.type) ? entry.amount : 0);
+            const { debit, credit } = ledgerSides(entry, debitTypes);
             totalDebit += debit;
             totalCredit += credit;
             runningBalance += debit - credit;
@@ -592,8 +606,7 @@ export const getSupplierLedgerReportPDF = async (req: Request, res: Response): P
         let totalCredit = 0;
         let runningBalance = openingBalance;
         const ledgerRows: LedgerRow[] = entries.map((entry) => {
-            const debit = entry.debit || (debitTypes.includes(entry.type) ? entry.amount : 0);
-            const credit = entry.credit || (!debitTypes.includes(entry.type) ? entry.amount : 0);
+            const { debit, credit } = ledgerSides(entry, debitTypes);
             totalDebit += debit;
             totalCredit += credit;
             runningBalance += debit - credit;

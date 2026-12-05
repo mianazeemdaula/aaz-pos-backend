@@ -9,6 +9,7 @@ import {
     sendReport,
 } from "./helpers";
 import type { StatItem, TableCell } from "../../utils/pdf/report-spec";
+import { aggregateCategorySales, categoryLabel, descendantIds } from "../../services/reports/category-sales";
 
 /** Profit reads green when the business made money and red when it did not. */
 function profitTone(value: number) {
@@ -479,5 +480,184 @@ export const getCustomerDetailedSalesReportPDF = async (req: Request, res: Respo
     } catch (error) {
         console.error("Detailed sales report PDF error:", error);
         res.status(500).json({ error: "Failed to generate detailed sales report PDF", message: error instanceof Error ? error.message : "Unknown error" });
+    }
+};
+
+/**
+ * Category Sales Report: net sales, cost and profit per product category,
+ * with an item breakdown. `categoryId` (optional) includes its sub-categories.
+ */
+export const getCategorySalesReportPDF = async (req: Request, res: Response): Promise<void> => {
+    const { from, to } = req.query;
+    const categoryIdParam = req.query.categoryId ? Number(req.query.categoryId) : undefined;
+    if (categoryIdParam !== undefined && (!Number.isInteger(categoryIdParam) || categoryIdParam <= 0)) {
+        res.status(400).json({ error: "categoryId must be a positive integer" });
+        return;
+    }
+
+    try {
+        const categories = await prisma.category.findMany({ select: { id: true, name: true, parentId: true } });
+        let filter: Set<number> | undefined;
+        let categoryName = "All Categories";
+        if (categoryIdParam !== undefined) {
+            if (!categories.some(c => c.id === categoryIdParam)) {
+                res.status(404).json({ error: "Category not found" });
+                return;
+            }
+            filter = descendantIds(categoryIdParam, categories);
+            categoryName = categoryLabel(categoryIdParam, new Map(categories.map(c => [c.id, c])));
+            if (filter.size > 1) categoryName += " (incl. sub-categories)";
+        }
+
+        const where: any = {};
+        if (from) where.createdAt = { ...where.createdAt, gte: new Date(`${from}T00:00:00.000`) };
+        if (to) where.createdAt = { ...where.createdAt, lte: new Date(`${to}T23:59:59.999`) };
+        if (filter) where.items = { some: { variant: { product: { categoryId: { in: [...filter] } } } } };
+
+        // Every line of each matching sale is loaded, not only the filtered ones,
+        // so the invoice discount is shared out over the whole basket.
+        const sales = await prisma.sale.findMany({
+            where,
+            select: {
+                id: true,
+                discount: true,
+                items: {
+                    select: {
+                        quantity: true,
+                        totalPrice: true,
+                        avgCostPrice: true,
+                        variant: {
+                            select: {
+                                id: true,
+                                name: true,
+                                product: { select: { id: true, name: true, categoryId: true } },
+                            },
+                        },
+                    },
+                },
+            },
+        });
+
+        const result = aggregateCategorySales(sales, categories, filter);
+        const t = result.totals;
+
+        const report = createReport({
+            title: "Category Sales Report",
+            subtitle: "Net sales, cost and profit by product category",
+            filename: reportFilename("category-sales-report"),
+            orientation: "landscape",
+            filters: {
+                From: from ? fmtDate(from as string) : "All Time",
+                To: to ? fmtDate(to as string) : "Now",
+                Category: categoryName,
+                Invoices: t.invoices,
+            },
+        });
+
+        report.stats([
+            { label: "Net Sales", value: fmtCurrency(t.netSales), tone: "primary", note: `${t.invoices} invoice(s)` },
+            { label: "Qty Sold", value: fmtCurrency(t.qtySold), note: t.qtyReturned ? `${fmtCurrency(t.qtyReturned)} returned` : undefined },
+            { label: "Returns", value: fmtCurrency(t.returns), tone: t.returns > 0 ? "warning" : "muted" },
+            { label: "Invoice Discounts", value: fmtCurrency(t.invoiceDiscount), tone: "warning" },
+            { label: "Cost of Goods", value: fmtCurrency(t.cost), tone: "muted" },
+            { label: "Gross Profit", value: fmtCurrency(t.profit), tone: profitTone(t.profit), note: `${t.margin.toFixed(1)}% margin` },
+        ]);
+
+        if (result.categories.length === 0) {
+            report.note("No sales were recorded for the selected period and category.");
+            await sendReport(res, report);
+            return;
+        }
+
+        const catCount = result.categories.length;
+        report.section("Sales by Category", `${catCount} ${catCount === 1 ? "category" : "categories"}, highest sales first`);
+        report.table({
+            columns: [
+                { label: "#", width: 24, align: "center" },
+                { label: "Category", width: "*" },
+                { label: "Invoices", width: 50, align: "center" },
+                { label: "Qty Sold", width: 52, align: "right" },
+                { label: "Returned", width: 52, align: "right" },
+                { label: "Gross Sales", width: 72, align: "right" },
+                { label: "Returns", width: 62, align: "right" },
+                { label: "Inv. Disc.", width: 58, align: "right" },
+                { label: "Net Sales", width: 72, align: "right" },
+                { label: "Cost", width: 68, align: "right" },
+                { label: "Profit", width: 68, align: "right" },
+                { label: "Margin", width: 46, align: "right" },
+                { label: "Share", width: 44, align: "right" },
+            ],
+            rows: result.categories.map((c, i): TableCell[] => [
+                String(i + 1),
+                c.label,
+                String(c.invoices),
+                fmtCurrency(c.qtySold),
+                fmtCurrency(c.qtyReturned),
+                fmtCurrency(c.grossSales),
+                fmtCurrency(c.returns),
+                fmtCurrency(c.invoiceDiscount),
+                { text: fmtCurrency(c.netSales), align: "right", bold: true },
+                fmtCurrency(c.cost),
+                { text: fmtCurrency(c.profit), align: "right", tone: profitTone(c.profit) },
+                `${c.margin.toFixed(1)}%`,
+                `${c.share.toFixed(1)}%`,
+            ]),
+            totalRow: [
+                { text: "Total", colSpan: 2 },
+                String(t.invoices),
+                fmtCurrency(t.qtySold),
+                fmtCurrency(t.qtyReturned),
+                fmtCurrency(t.grossSales),
+                fmtCurrency(t.returns),
+                fmtCurrency(t.invoiceDiscount),
+                fmtCurrency(t.netSales),
+                fmtCurrency(t.cost),
+                fmtCurrency(t.profit),
+                `${t.margin.toFixed(1)}%`,
+                "100%",
+            ],
+        });
+
+        report.section("Item Breakdown", `${result.items.length} item(s), grouped by category`);
+        report.table({
+            columns: [
+                { label: "#", width: 24, align: "center" },
+                { label: "Item", width: "*" },
+                { label: "Category", width: 150 },
+                { label: "Qty Sold", width: 52, align: "right" },
+                { label: "Returned", width: 52, align: "right" },
+                { label: "Net Sales", width: 76, align: "right" },
+                { label: "Cost", width: 72, align: "right" },
+                { label: "Profit", width: 72, align: "right" },
+                { label: "Margin", width: 48, align: "right" },
+            ],
+            rows: result.items.map((it, i): TableCell[] => [
+                String(i + 1),
+                it.name,
+                it.categoryLabel,
+                fmtCurrency(it.qtySold),
+                fmtCurrency(it.qtyReturned),
+                fmtCurrency(it.netSales),
+                fmtCurrency(it.cost),
+                { text: fmtCurrency(it.profit), align: "right", tone: profitTone(it.profit) },
+                `${it.margin.toFixed(1)}%`,
+            ]),
+            totalRow: [
+                { text: "Total", colSpan: 3 },
+                fmtCurrency(t.qtySold),
+                fmtCurrency(t.qtyReturned),
+                fmtCurrency(t.netSales),
+                fmtCurrency(t.cost),
+                fmtCurrency(t.profit),
+                `${t.margin.toFixed(1)}%`,
+            ],
+        });
+
+        report.note("Net sales exclude tax. Invoice-level discounts are shared across each invoice's items in proportion to their value. Cost is the average cost recorded at the time of sale.");
+
+        await sendReport(res, report);
+    } catch (error) {
+        console.error("Category sales report PDF error:", error);
+        res.status(500).json({ error: "Failed to generate category sales report PDF", message: error instanceof Error ? error.message : "Unknown error" });
     }
 };

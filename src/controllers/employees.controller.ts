@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { prisma } from "../prisma/prisma";
 import { getPaginationParams, createPaginatedResponse } from "../utils/pagination";
 import { computeEmployeeBalance } from "../utils/balance";
+import { money, monthLabel, withUserNote } from "../utils/ledger-notes";
 
 // ---- EMPLOYEES ----
 
@@ -248,7 +249,7 @@ export const approveAdvance = async (req: Request, res: Response): Promise<void>
                     amount: advance.amount,
                     referenceId: advance.id,
                     reference: `ADV-${advance.id}`,
-                    note: advance.reason || "Employee Advance Approved",
+                    note: withUserNote(`Advance ADV-${advance.id} of ${money(advance.amount)} approved and paid out, to be deducted from ${monthLabel(advance.year, advance.month)} salary`, advance.reason),
                 },
             }),
         ]);
@@ -286,7 +287,7 @@ export const rejectAdvance = async (req: Request, res: Response): Promise<void> 
                         amount: advance.amount,
                         referenceId: advance.id,
                         reference: `ADV-REJECT-${advanceId}`,
-                        note: "Advance rejected — reversed",
+                        note: withUserNote(`Advance ADV-${advance.id} of ${money(advance.amount)} rejected after approval, reversed`, advance.reason),
                     },
                 })
             );
@@ -322,7 +323,7 @@ export const repayAdvance = async (req: Request, res: Response): Promise<void> =
                     amount: advance.amount,
                     referenceId: advance.id,
                     reference: `ADV-REPAY-${advanceId}`,
-                    note: `Advance repaid`,
+                    note: withUserNote(`Advance ADV-${advance.id} of ${money(advance.amount)} repaid by employee`, advance.reason),
                 },
             }),
         ]);
@@ -361,7 +362,7 @@ export const waiveAdvance = async (req: Request, res: Response): Promise<void> =
                         amount: advance.amount,
                         referenceId: advance.id,
                         reference: `ADV-WAIVE-${advanceId}`,
-                        note: "Advance waived off",
+                        note: withUserNote(`Advance ADV-${advance.id} of ${money(advance.amount)} waived off`, advance.reason),
                     },
                 })
             );

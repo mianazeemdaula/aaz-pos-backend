@@ -28,7 +28,8 @@ export function prepareReturnSale(ctx: PrepareContext): SalePlan {
         parentSaleId: ctx.parentSaleId,
         customerId: ctx.customerId,
         hasPayments: ctx.payments.length > 0,
-        requireParentReference: true,
+        // The till offers the original invoice # as optional: a receipt-less return is allowed.
+        requireParentReference: false,
         requireRefundDestination: true,
     });
 
@@ -39,6 +40,8 @@ export function prepareReturnSale(ctx: PrepareContext): SalePlan {
         parentSaleId: ctx.parentSaleId,
         note: ctx.note,
         discount: round2(ctx.discount),
+        // Returned lines are refunded at what was paid; promotions never apply.
+        billPromotion: null,
         taxAmount: round2(ctx.taxAmount),
         totals: computeTotals({
             lines: ctx.lines,

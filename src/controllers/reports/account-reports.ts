@@ -3,6 +3,7 @@ import dayjs from "dayjs";
 import { prisma } from "../../prisma/prisma";
 import { fmtDate, fmtCurrency, createReport, sendReport } from "./helpers";
 import type { TableCell } from "../../utils/pdf/report-spec";
+import { describeCapital } from "../../services/accounts/capital";
 
 export const getAccountStatementPDF = async (req: Request, res: Response): Promise<void> => {
     const accountId = Number(req.params.accountId);
@@ -42,6 +43,7 @@ export const getAccountStatementPDF = async (req: Request, res: Response): Promi
             employeeAdvances,
             transfersFrom,
             transfersTo,
+            capitalEntries,
         ] = await Promise.all([
             prisma.salePayment.findMany({
                 where: { accountId, ...tsRange("createdAt") },
@@ -111,6 +113,11 @@ export const getAccountStatementPDF = async (req: Request, res: Response): Promi
                     id: true, amount: true, note: true, createdAt: true,
                     fromAccount: { select: { name: true, code: true } }
                 },
+            }),
+            prisma.capitalEntry.findMany({
+                where: { accountId, ...tsRange("date") },
+                orderBy: { date: "asc" },
+                select: { id: true, type: true, amount: true, note: true, date: true },
             }),
         ]);
 
@@ -211,6 +218,17 @@ export const getAccountStatementPDF = async (req: Request, res: Response): Promi
                 description: `Transfer from ${tt.fromAccount.name} (${tt.fromAccount.code})` + (tt.note ? ` — ${tt.note}` : ""),
                 debit: tt.amount,
                 credit: 0,
+            });
+        }
+        for (const c of capitalEntries) {
+            const out = c.type === "WITHDRAWAL";
+            entries.push({
+                date: c.date,
+                type: out ? "Capital Out" : "Capital In",
+                reference: `CAP-${c.id}`,
+                description: describeCapital(c.type, c.note),
+                debit: out ? 0 : c.amount,
+                credit: out ? c.amount : 0,
             });
         }
         // Sort chronologically

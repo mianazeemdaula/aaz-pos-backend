@@ -92,7 +92,8 @@ describe("ledger postings", () => {
         assert.equal(ledger.type, "SALE");
         assert.equal(ledger.debit, 200);
         assert.equal(ledger.credit, 0);
-        assert.match(ledger.message, /Invoice # 77/);
+        assert.equal(ledger.reference, "INV-77");
+        assert.match(ledger.note, /Sale INV-77 \(1 item\): bill Rs 200, paid Rs 0, Rs 200 added to customer balance/);
     });
 
     it("credits the customer for a return settled to their account", () => {
@@ -112,7 +113,8 @@ describe("ledger postings", () => {
         assert.equal(ledger.type, "SALE_RETURN");
         assert.equal(ledger.credit, 200);
         assert.equal(ledger.debit, 0);
-        assert.match(ledger.message, /Customer returned items worth Rs 200/);
+        assert.equal(ledger.reference, "RTN-78");
+        assert.match(ledger.note, /Sale return RTN-78 against INV-52 .*Rs 200 credited to customer/);
     });
 
     it("posts nothing when the sale is settled in full", () => {

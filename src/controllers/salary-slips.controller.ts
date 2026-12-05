@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { prisma } from "../prisma/prisma";
 import { getPaginationParams, createPaginatedResponse } from "../utils/pagination";
+import { money, monthLabel, withUserNote } from "../utils/ledger-notes";
 
 export const listSalarySlips = async (req: Request, res: Response): Promise<void> => {
     const { page, pageSize, skip } = getPaginationParams(req);
@@ -125,7 +126,15 @@ export const generateSalarySlip = async (req: Request, res: Response): Promise<v
                     amount: employee.baseSalary + bonus,
                     referenceId: slip.id,
                     reference: `SAL-${year}-${String(month).padStart(2, "0")}`,
-                    note: `Salary for ${year}-${String(month).padStart(2, "0")}`,
+                    note: withUserNote(
+                        `Salary for ${monthLabel(year, month)} (slip #${slip.id}): base ${money(employee.baseSalary)}` +
+                        (bonus ? ` + bonus ${money(bonus)}` : "") +
+                        ` = ${money(employee.baseSalary + bonus)} earned` +
+                        (totalAdvances ? `, advances to deduct ${money(totalAdvances)}` : "") +
+                        (otherDeductions ? `, other deductions ${money(otherDeductions)}` : "") +
+                        `, net payable ${money(netPayable)}`,
+                        note,
+                    ),
                 },
             });
 
@@ -187,12 +196,24 @@ export const paySalarySlip = async (req: Request, res: Response): Promise<void> 
             });
 
             // Ledger entry for salary disbursement
+            const payAccount = await tx.account.findUnique({ where: { id: Number(accountId) }, select: { name: true, code: true } });
             await tx.employeeLedger.create({
                 data: {
                     employeeId: slip.employeeId, type: "SALARY_PAID",
                     amount: slip.netPayable,
                     referenceId: slip.id,
                     reference: `SAL-${slip.year}-${String(slip.month).padStart(2, "0")}`,
+                    note: withUserNote(
+                        `Salary for ${monthLabel(slip.year, slip.month)} (slip #${slip.id}) paid` +
+                        (payAccount ? ` via ${payAccount.name} (${payAccount.code})` : "") +
+                        `: net ${money(slip.netPayable)}` +
+                        ` (base ${money(slip.baseSalary)}` +
+                        (slip.bonus ? ` + bonus ${money(slip.bonus)}` : "") +
+                        (slip.totalAdvances ? ` - advances ${money(slip.totalAdvances)}` : "") +
+                        (slip.otherDeductions ? ` - deductions ${money(slip.otherDeductions)}` : "") +
+                        ")",
+                        slip.note,
+                    ),
                 },
             });
 

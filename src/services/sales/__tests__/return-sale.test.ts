@@ -134,13 +134,13 @@ describe("return sale: original invoice rules", () => {
     const v = variant({ name: "Sugar 1kg", price: 100, avgCostPrice: 60 });
     const other = variant({ name: "Salt", price: 40, avgCostPrice: 20 });
 
-    it("requires a parent sale reference", () => {
-        const err = errorFrom(() =>
-            prepareReturnSale(
-                ctx({ lines: linesOf(rawItem(v, -1)), variantMap: variantMapOf(v), payments: [payment(-100)] })
-            )
+    it("accepts a return without the original invoice", () => {
+        const plan = prepareReturnSale(
+            ctx({ lines: linesOf(rawItem(v, -1)), variantMap: variantMapOf(v), payments: [payment(-100)] })
         );
-        assert.match(String(err), /parentSaleId\) is required for returns/);
+        assert.equal(plan.kind, "RETURN");
+        assert.equal(plan.parentSaleId, null);
+        assert.equal(plan.totals.totalAmount, -100);
     });
 
     it("requires a refund destination for a walk-in customer", () => {

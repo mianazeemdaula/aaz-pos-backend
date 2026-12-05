@@ -47,6 +47,10 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
     defaultTaxRate: 0,
     invoiceNote: "",
     invoiceNoteUrdu: "",
+    invoiceLanguage: "en", // "en" | "ur": sale invoice print language
+    luckyDrawCopies: 1, // lucky-draw slips printed per entry a coupon sale earns
+    luckyDrawCut: true, // cut the paper between the invoice and each slip
+    invoiceQrCodes: [], // [{ label, data }]: QR codes at the foot of sale invoices (payment, social media)
 };
 
 let settingsCache: Record<string, any> = { ...DEFAULT_SETTINGS };
@@ -466,6 +470,7 @@ export const backupDatabaseJson = async (_req: Request, res: Response): Promise<
             expenses, stockMovements, heldSales, heldPurchases,
             packages, packageItems, promotions, promotionItems,
             advanceBookings, advanceBookingItems,
+            accountTransfers, capitalEntries,
         ] = await Promise.all([
             prisma.user.findMany(),
             prisma.account.findMany(),
@@ -499,6 +504,8 @@ export const backupDatabaseJson = async (_req: Request, res: Response): Promise<
             prisma.promotionItems.findMany(),
             prisma.advanceBooking.findMany(),
             prisma.advanceBookingItems.findMany(),
+            prisma.accountTransfer.findMany(),
+            prisma.capitalEntry.findMany(),
         ]);
 
         const backup = {
@@ -515,6 +522,7 @@ export const backupDatabaseJson = async (_req: Request, res: Response): Promise<
                 expenses, stockMovements, heldSales, heldPurchases,
                 packages, packageItems, promotions, promotionItems,
                 advanceBookings, advanceBookingItems,
+                accountTransfers, capitalEntries,
             },
         };
 
@@ -633,12 +641,18 @@ async function restoreFromJson(backup: {
         await tx.customerPayment.deleteMany();
         await tx.customerLedger.deleteMany();
         await tx.customer.deleteMany();
+        // Both point at accounts, so they go first (transfers were missing,
+        // which made any restore with a transfer fail on the foreign key).
+        await tx.capitalEntry.deleteMany();
+        await tx.accountTransfer.deleteMany();
         await tx.account.deleteMany();
         await tx.user.deleteMany();
 
         // Re-insert in dependency order
         if (d.users?.length) await tx.user.createMany({ data: d.users as any[], skipDuplicates: true });
         if (d.accounts?.length) await tx.account.createMany({ data: d.accounts as any[], skipDuplicates: true });
+        if (d.accountTransfers?.length) await tx.accountTransfer.createMany({ data: d.accountTransfers as any[], skipDuplicates: true });
+        if (d.capitalEntries?.length) await tx.capitalEntry.createMany({ data: d.capitalEntries as any[], skipDuplicates: true });
         if (d.customers?.length) await tx.customer.createMany({ data: d.customers as any[], skipDuplicates: true });
         if (d.customerLedger?.length) await tx.customerLedger.createMany({ data: d.customerLedger as any[], skipDuplicates: true });
         if (d.customerPayments?.length) await tx.customerPayment.createMany({ data: d.customerPayments as any[], skipDuplicates: true });
@@ -649,6 +663,9 @@ async function restoreFromJson(backup: {
         if (d.brands?.length) await tx.brand.createMany({ data: d.brands as any[], skipDuplicates: true });
         if (d.products?.length) await tx.product.createMany({ data: d.products as any[], skipDuplicates: true });
         if (d.productVariants?.length) await tx.productVariant.createMany({ data: d.productVariants as any[], skipDuplicates: true });
+        // Before sales: sales and sale items reference the promotion they used.
+        if (d.promotions?.length) await tx.promotion.createMany({ data: d.promotions as any[], skipDuplicates: true });
+        if (d.promotionItems?.length) await tx.promotionItems.createMany({ data: d.promotionItems as any[], skipDuplicates: true });
         if (d.sales?.length) await tx.sale.createMany({ data: d.sales as any[], skipDuplicates: true });
         if (d.saleItems?.length) await tx.saleItem.createMany({ data: d.saleItems as any[], skipDuplicates: true });
         if (d.salePayments?.length) await tx.salePayment.createMany({ data: d.salePayments as any[], skipDuplicates: true });
@@ -665,8 +682,6 @@ async function restoreFromJson(backup: {
         if (d.heldPurchases?.length) await tx.heldPurchase.createMany({ data: d.heldPurchases as any[], skipDuplicates: true });
         if (d.packages?.length) await tx.package.createMany({ data: d.packages as any[], skipDuplicates: true });
         if (d.packageItems?.length) await tx.packageItem.createMany({ data: d.packageItems as any[], skipDuplicates: true });
-        if (d.promotions?.length) await tx.promotion.createMany({ data: d.promotions as any[], skipDuplicates: true });
-        if (d.promotionItems?.length) await tx.promotionItems.createMany({ data: d.promotionItems as any[], skipDuplicates: true });
         if (d.advanceBookings?.length) await tx.advanceBooking.createMany({ data: d.advanceBookings as any[], skipDuplicates: true });
         if (d.advanceBookingItems?.length) await tx.advanceBookingItems.createMany({ data: d.advanceBookingItems as any[], skipDuplicates: true });
     }, { timeout: 120000 });

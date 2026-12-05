@@ -1,6 +1,17 @@
 import { Request, Response } from "express";
 import { prisma } from "../prisma/prisma";
 import { getPaginationParams, createPaginatedResponse } from "../utils/pagination";
+import { activePromotionWhere } from "../utils/promotion-dates";
+import { loadIsRepeatCustomer } from "../services/sales/sale-repository";
+
+/** A percentage must be 0-100 and any discount must be positive. Returns an error message or null. */
+function discountValueError(discountType: unknown, discountValue: unknown): string | null {
+    if (discountValue === undefined) return null;
+    const v = Number(discountValue);
+    if (!Number.isFinite(v) || v <= 0) return "discountValue must be greater than 0";
+    if (discountType === "PERCENTAGE" && v > 100) return "A percentage discount cannot exceed 100";
+    return null;
+}
 
 export const listPromotions = async (req: Request, res: Response): Promise<void> => {
     const { page, pageSize, skip, q } = getPaginationParams(req);
@@ -55,6 +66,9 @@ export const createPromotion = async (req: Request, res: Response): Promise<void
         return;
     }
 
+    const valueError = discountValueError(discountType, discountValue);
+    if (valueError) { res.status(400).json({ error: valueError }); return; }
+
     try {
         const promotion = await prisma.promotion.create({
             data: {
@@ -77,6 +91,11 @@ export const createPromotion = async (req: Request, res: Response): Promise<void
 export const updatePromotion = async (req: Request, res: Response): Promise<void> => {
     const id = parseInt(req.params.id);
     const { name, description, startDate, endDate, discountType, discountValue, conditionType, minPurchaseAmount, active, variantIds } = req.body;
+    if (discountValue !== undefined) {
+        const current = discountType ?? (await prisma.promotion.findUnique({ where: { id }, select: { discountType: true } }))?.discountType;
+        const valueError = discountValueError(current, discountValue);
+        if (valueError) { res.status(400).json({ error: valueError }); return; }
+    }
     try {
         const promotion = await prisma.$transaction(async (tx) => {
             const updated = await tx.promotion.update({
@@ -117,14 +136,22 @@ export const deletePromotion = async (req: Request, res: Response): Promise<void
     }
 };
 
+/**
+ * Promotions running today, for the till. `?customerId=` drops REPEAT_CUSTOMERS
+ * promotions the customer does not qualify for (and they never apply to a
+ * walk-in), so the till can price the cart exactly as the server will.
+ */
 export const getActivePromotions = async (req: Request, res: Response): Promise<void> => {
-    const now = new Date();
+    const customerId = Number(req.query.customerId);
     try {
-        const promotions = await prisma.promotion.findMany({
-            where: { active: true, startDate: { lte: now }, endDate: { gte: now } },
-            include: { promotionItems: { include: { variant: true } } },
-        });
-        res.json(promotions);
+        const [promotions, isRepeat] = await Promise.all([
+            prisma.promotion.findMany({
+                where: activePromotionWhere(new Date()),
+                include: { promotionItems: { select: { variantId: true } } },
+            }),
+            Number.isInteger(customerId) && customerId > 0 ? loadIsRepeatCustomer(customerId) : Promise.resolve(false),
+        ]);
+        res.json(promotions.filter(p => p.conditionType !== "REPEAT_CUSTOMERS" || isRepeat));
     } catch {
         res.status(500).json({ error: "Failed to fetch active promotions" });
     }

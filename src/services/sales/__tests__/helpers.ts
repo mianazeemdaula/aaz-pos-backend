@@ -92,6 +92,8 @@ export function ctx(overrides: Partial<PrepareContext> & { lines: SaleLine[]; va
         payments: [],
         // Most suites are not about till limits, so default to unrestricted.
         policy: UNRESTRICTED,
+        promotions: [],
+        isRepeatCustomer: false,
         ...overrides,
     };
 }

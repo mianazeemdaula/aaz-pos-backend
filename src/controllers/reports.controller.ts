@@ -1,5 +1,5 @@
 export { getDashboardStats } from "./reports/dashboard";
-export { getSalesReportPDF, getCashierSalesReportPDF, getCustomerDetailedSalesReportPDF } from "./reports/sales-reports";
+export { getSalesReportPDF, getCashierSalesReportPDF, getCustomerDetailedSalesReportPDF, getCategorySalesReportPDF } from "./reports/sales-reports";
 export { getPurchasesReportPDF, getSupplierBusinessReportPDF, getSupplierDetailedPurchasesReportPDF, getPurchaseOrderRecommendationPDF } from "./reports/purchase-reports";
 export { getInventoryReportPDF, getStockReportPDF, getCostAboveSalePriceReportPDF } from "./reports/inventory-reports";
 export { getExpensesReportPDF } from "./reports/expense-reports";

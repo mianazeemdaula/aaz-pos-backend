@@ -88,6 +88,8 @@ export function buildItems(lines: SaleLine[], variantMap: VariantMap): PreparedI
             discount,
             totalPrice: round2((unitPrice - discount) * line.qty),
             avgCostPrice: snapshotUnitCost(variant),
+            promotionId: line.promotionId ?? null,
+            promotionDiscount: round2(line.promotionDiscount ?? 0),
         };
     });
 }
