@@ -9,7 +9,7 @@ import type { Prisma } from "../../generated/client/client";
  */
 
 /** Stock rows written by the product screen itself — removed along with the product. */
-const OWN_MOVEMENT_TYPES = ["OPENING", "ADJUSTMENT"] as const;
+const OWN_MOVEMENT_TYPES = ["OPENING", "ADJUSTMENT", "STOCK_AUDIT"] as const;
 
 export interface UsageItem {
     /** e.g. "sale invoices" */

@@ -69,6 +69,12 @@ export const ROUTE_POLICIES: readonly RoutePolicy[] = [
     { path: "/held", label: "Held transactions", module: "held" },
     { path: "/advance-bookings", label: "Advance bookings", module: "advance-bookings" },
     { path: "/stock-movements", label: "Stock adjustments", module: "stock-adjustments" },
+    {
+        path: "/stock-audits",
+        label: "Stock audits",
+        module: "stock-audits",
+        note: "Counting is edit; completing an audit additionally needs a manager or admin (checked in the controller).",
+    },
 
     // ─── HR & finance ───────────────────────────────────────────────────────
     { path: "/employees", label: "Employees", module: "employees" },

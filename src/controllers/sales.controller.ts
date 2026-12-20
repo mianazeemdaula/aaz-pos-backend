@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { prisma } from "../prisma/prisma";
 import { getPaginationParams, createPaginatedResponse } from "../utils";
 import { submitSale, isSaleError, type SaleRequestInput } from "../services/sales";
+import { issueDueReward } from "../services/loyalty/loyalty-repository";
 import { forRole } from "../utils/cost-visibility";
 import { saleKindOf, saleLedgerNote, saleReference } from "../utils/ledger-notes";
 
@@ -111,7 +112,11 @@ export const createSale = async (req: Request, res: Response): Promise<void> => 
     try {
         const sale = await submitSale(req.body as SaleRequestInput, req.user?.id ?? null);
         const enriched = await enrichSaleWithCustomerBalances(sale);
-        res.status(201).json(forRole(req.user?.role, enriched));
+        // The sale is saved; a loyalty hiccup only costs the reward line on the receipt.
+        const loyalty = sale.customerId && sale.totalAmount > 0
+            ? await issueDueReward(sale.customerId).catch((err) => { console.error("Loyalty reward failed:", err); return null; })
+            : null;
+        res.status(201).json({ ...forRole(req.user?.role, enriched), loyalty });
     } catch (err) {
         if (isSaleError(err)) {
             res.status(err.status).json({ error: err.message });

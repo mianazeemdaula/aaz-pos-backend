@@ -23,6 +23,7 @@ export const PERMISSION_MODULES = [
     "categories",
     "brands",
     "stock-adjustments",
+    "stock-audits",
     // Parties
     "customers",
     "suppliers",

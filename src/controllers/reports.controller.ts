@@ -3,6 +3,7 @@ export { getSalesReportPDF, getCashierSalesReportPDF, getCustomerDetailedSalesRe
 export { getPurchasesReportPDF, getSupplierBusinessReportPDF, getSupplierDetailedPurchasesReportPDF, getPurchaseOrderRecommendationPDF } from "./reports/purchase-reports";
 export { getInventoryReportPDF, getStockReportPDF, getCostAboveSalePriceReportPDF } from "./reports/inventory-reports";
 export { getExpensesReportPDF } from "./reports/expense-reports";
+export { getLoyaltyReportPDF } from "./reports/loyalty-reports";
 export {
     getCustomerBalancesReportPDF,
     getSupplierBalancesReportPDF,

@@ -29,6 +29,9 @@ model User {
   expenses        Expense[]
   employee        Employee? // One-to-one: a User may also be an Employee
   userPermissions UserPermission[]
+  stockMovements  StockMovement[]
+  auditsCreated   StockAudit[]     @relation("AuditCreatedBy")
+  auditsCompleted StockAudit[]     @relation("AuditCompletedBy")
 
   @@map("users")
 }
@@ -365,6 +368,7 @@ model Product {
   category       Category         @relation(fields: [categoryId], references: [id])
   variants       ProductVariant[]
   stockMovements StockMovement[]
+  auditItems     StockAuditItem[]
 
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
@@ -415,10 +419,12 @@ model StockMovement {
   referenceId Int? // FK to Sale / Purchase / Return id
   note        String?
   accountId   Int?
+  userId      Int? // Who made the change (null for rows from before this was tracked)
   createdAt   DateTime          @default(now())
 
   product Product  @relation(fields: [productId], references: [id])
   account Account? @relation(fields: [accountId], references: [id])
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([productId, createdAt])
   @@index([createdAt])
@@ -434,6 +440,51 @@ enum StockMovementType {
   PURCHASE_RETURN // Stock returned to supplier
   ADJUSTMENT // Manual stock correction
   OPENING // Opening stock entry
+  STOCK_AUDIT // Variance posted by a completed stock count
+}
+
+// ==== STOCK AUDITS (physical stock count) ====
+model StockAudit {
+  id            Int              @id @default(autoincrement())
+  status        StockAuditStatus @default(DRAFT)
+  note          String?
+  categoryId    Int? // Scope: only this category (null = all products)
+  brandId       Int? // Scope: only this brand
+  createdById   Int?
+  completedById Int?
+  createdAt     DateTime         @default(now())
+  completedAt   DateTime?
+
+  items       StockAuditItem[]
+  createdBy   User?            @relation("AuditCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  completedBy User?            @relation("AuditCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("stock_audits")
+}
+
+model StockAuditItem {
+  id         Int     @id @default(autoincrement())
+  auditId    Int
+  productId  Int
+  systemQty  Int // totalStock when the audit was started
+  countedQty Int? // null = not counted yet; uncounted lines are never posted
+  unitCost   Float   @default(0) // avgCostPrice snapshot, to value the variance
+  note       String?
+
+  audit   StockAudit @relation(fields: [auditId], references: [id], onDelete: Cascade)
+  product Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([auditId, productId])
+  @@index([productId])
+  @@map("stock_audit_items")
+}
+
+enum StockAuditStatus {
+  DRAFT
+  COMPLETED
+  CANCELLED
 }
 
 // ==== SALES ====

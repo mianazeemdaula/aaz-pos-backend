@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T06:59:18.862Z",
+  "generatedAt": "2026-12-18T17:12:32.888Z",
   "migrations": [
     "20260416041629_init",
     "20260416041630_catch_up_to_schema",
@@ -8,7 +8,8 @@
     "20261116000000_capital_entries",
     "20261205102527_add_product_urdu_name",
     "20261205111954_add_coupons",
-    "20261205115913_add_coupon_gift"
+    "20261205115913_add_coupon_gift",
+    "20261218221202_add_stock_audits"
   ],
   "tables": {
     "account_transfers": {
@@ -1267,6 +1268,74 @@
         "nullable": false
       }
     },
+    "stock_audit_items": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "auditId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "productId": {
+        "type": "int4",
+        "nullable": false
+      },
+      "systemQty": {
+        "type": "int4",
+        "nullable": false
+      },
+      "countedQty": {
+        "type": "int4",
+        "nullable": true
+      },
+      "unitCost": {
+        "type": "float8",
+        "nullable": false
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      }
+    },
+    "stock_audits": {
+      "id": {
+        "type": "int4",
+        "nullable": false
+      },
+      "status": {
+        "type": "StockAuditStatus",
+        "nullable": false
+      },
+      "note": {
+        "type": "text",
+        "nullable": true
+      },
+      "categoryId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "brandId": {
+        "type": "int4",
+        "nullable": true
+      },
+      "createdById": {
+        "type": "int4",
+        "nullable": true
+      },
+      "completedById": {
+        "type": "int4",
+        "nullable": true
+      },
+      "createdAt": {
+        "type": "timestamp",
+        "nullable": false
+      },
+      "completedAt": {
+        "type": "timestamp",
+        "nullable": true
+      }
+    },
     "stock_movements": {
       "id": {
         "type": "int4",
@@ -1303,6 +1372,10 @@
       "createdAt": {
         "type": "timestamp",
         "nullable": false
+      },
+      "userId": {
+        "type": "int4",
+        "nullable": true
       }
     },
     "supplier_ledger": {
@@ -1615,13 +1688,19 @@
       "PAID",
       "CANCELLED"
     ],
+    "StockAuditStatus": [
+      "DRAFT",
+      "COMPLETED",
+      "CANCELLED"
+    ],
     "StockMovementType": [
       "PURCHASE",
       "SALE",
       "SALE_RETURN",
       "PURCHASE_RETURN",
       "ADJUSTMENT",
-      "OPENING"
+      "OPENING",
+      "STOCK_AUDIT"
     ],
     "SupplierLedgerType": [
       "PURCHASE",

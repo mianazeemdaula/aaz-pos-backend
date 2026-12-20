@@ -4,8 +4,23 @@ import { getPaginationParams, createPaginatedResponse } from "../utils/paginatio
 import { computeCustomerBalance, computeAllCustomerBalances, computeRunningBalances } from "../utils/balance";
 import { buildPaymentPosting, paymentBalanceEffect, type PaymentPosting } from "../services/payments/payment-postings";
 import { manualEntryNote, openingBalanceNote, paymentLedgerNote } from "../utils/ledger-notes";
+import { customerLoyalty, issueDueReward, loyaltySummary } from "../services/loyalty/loyalty-repository";
 
 // ---- CUSTOMERS ----
+
+/**
+ * One page of customers, highest net spend first. Prisma cannot order by a
+ * relation sum, so the matching ids are ranked in memory.
+ * shortcut: loads every matching customer id and their spend; move to SQL if customers reach the hundreds of thousands.
+ */
+async function customersBySpend(where: any, skip: number, take: number) {
+    const ids = (await prisma.customer.findMany({ where, select: { id: true } })).map((c) => c.id);
+    const sums = await prisma.sale.groupBy({ by: ["customerId"], where: { customerId: { in: ids } }, _sum: { totalAmount: true } });
+    const spend = new Map(sums.map((s) => [s.customerId, s._sum.totalAmount ?? 0]));
+    const pageIds = ids.sort((a, b) => (spend.get(b) ?? 0) - (spend.get(a) ?? 0) || a - b).slice(skip, skip + take);
+    const rows = await prisma.customer.findMany({ where: { id: { in: pageIds } } });
+    return pageIds.map((id) => rows.find((r) => r.id === id)!);
+}
 
 export const listCustomers = async (req: Request, res: Response): Promise<void> => {
     const { page, pageSize, skip, q } = getPaginationParams(req);
@@ -18,10 +33,18 @@ export const listCustomers = async (req: Request, res: Response): Promise<void> 
         ];
     }
     if (req.query.active !== undefined) where.active = req.query.active === "true";
+    // "Not seen in N days": bought before, but nothing since the cutoff.
+    const inactiveDays = Number(req.query.inactiveDays);
+    if (Number.isInteger(inactiveDays) && inactiveDays > 0) {
+        const cutoff = new Date(Date.now() - inactiveDays * 86_400_000);
+        where.AND = [{ sales: { some: {} } }, { sales: { none: { createdAt: { gte: cutoff } } } }];
+    }
+    const orderBy: any = req.query.sort === "visits" ? [{ sales: { _count: "desc" } }, { name: "asc" }] : { name: "asc" };
+    const bySpend = req.query.sort === "spend";
 
     try {
         const [customers, total] = await Promise.all([
-            prisma.customer.findMany({ where, skip, take: pageSize, orderBy: { name: "asc" } }),
+            bySpend ? customersBySpend(where, skip, pageSize) : prisma.customer.findMany({ where, skip, take: pageSize, orderBy }),
             prisma.customer.count({ where }),
         ]);
 
@@ -41,10 +64,25 @@ export const listCustomers = async (req: Request, res: Response): Promise<void> 
             obMap.set(entry.customerId, { amount: entry.amount, type });
         }
 
+        const visitStats = await prisma.sale.groupBy({
+            by: ["customerId"],
+            where: { customerId: { in: customers.map(c => c.id) } },
+            _sum: { totalAmount: true },
+            _max: { createdAt: true },
+        });
+        const visitCounts = await prisma.sale.groupBy({
+            by: ["customerId"],
+            where: { customerId: { in: customers.map(c => c.id) }, totalAmount: { gt: 0 } },
+            _count: { _all: true },
+        });
         const withBalances = customers.map((c) => {
             const ob = obMap.get(c.id);
+            const st = visitStats.find(v => v.customerId === c.id);
             return {
                 ...c,
+                visits: visitCounts.find(v => v.customerId === c.id)?._count._all ?? 0,
+                totalSpend: st?._sum.totalAmount ?? 0,
+                lastVisit: st?._max.createdAt ?? null,
                 balance: balanceMap.get(c.id) ?? 0,
                 openingBalance: ob ? ob.amount : 0,
                 openingBalanceType: ob ? ob.type : 'DEBIT',
@@ -399,3 +437,29 @@ async function enrichPaymentWithCustomerBalances(payment: any) {
 
     return payment;
 }
+
+export const getCustomerLoyalty = async (req: Request, res: Response): Promise<void> => {
+    const id = parseInt(req.params.id);
+    if (!Number.isInteger(id)) { res.status(400).json({ error: "Invalid customer id" }); return; }
+    try {
+        // Picks up a reward whose issue failed after an earlier sale, so the till can apply it now.
+        await issueDueReward(id).catch((err) => console.error("Loyalty reward retry failed:", err));
+        res.json(await customerLoyalty(id));
+    } catch (err) {
+        console.error("Failed to load customer loyalty:", err);
+        res.status(500).json({ error: "Failed to load loyalty" });
+    }
+};
+
+/** ?from=YYYY-MM-DD&to=YYYY-MM-DD, default the last 30 days. */
+export const getLoyaltySummary = async (req: Request, res: Response): Promise<void> => {
+    const to = req.query.to ? new Date(`${req.query.to}T23:59:59.999`) : new Date();
+    const from = req.query.from ? new Date(`${req.query.from}T00:00:00.000`) : new Date(to.getTime() - 30 * 86_400_000);
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) { res.status(400).json({ error: "Invalid date" }); return; }
+    try {
+        res.json(await loyaltySummary(from, to));
+    } catch (err) {
+        console.error("Failed to load loyalty summary:", err);
+        res.status(500).json({ error: "Failed to load loyalty summary" });
+    }
+};

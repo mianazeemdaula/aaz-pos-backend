@@ -21,6 +21,7 @@ import couponsRouter from "./coupons.routes";
 import heldTransactionsRouter from "./held-transactions.routes";
 import reportsRouter from "./reports.routes";
 import stockMovementsRouter from "./stock-movements.routes";
+import stockAuditsRouter from "./stock-audits.routes";
 import expensesRouter from "./expenses.routes";
 import settingsRouter from "./settings.routes";
 import taxSchedulesRouter from "./tax-schedules.routes";
@@ -48,6 +49,7 @@ const MODULE_ROUTERS: Record<string, Router> = {
     "/held": heldTransactionsRouter,
     "/advance-bookings": advanceBookingsRouter,
     "/stock-movements": stockMovementsRouter,
+    "/stock-audits": stockAuditsRouter,
     "/employees": employeesRouter,
     "/salary-slips": salarySlipsRouter,
     "/expenses": expensesRouter,

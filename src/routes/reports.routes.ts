@@ -23,6 +23,7 @@ import {
     getOverallPayablesReceivablesReportPDF,
     getCostAboveSalePriceReportPDF,
     getCategorySalesReportPDF,
+    getLoyaltyReportPDF,
 } from "../controllers/reports.controller";
 import { authorize, DASHBOARD_READERS } from "../services/auth";
 
@@ -51,6 +52,7 @@ router.get("/inventory", getInventoryReportPDF);
 router.get("/cost-above-sale-price", getCostAboveSalePriceReportPDF);
 router.get("/expenses", getExpensesReportPDF);
 router.get("/customer-balances", getCustomerBalancesReportPDF);
+router.get("/loyalty", getLoyaltyReportPDF);
 router.get("/supplier-balances", getSupplierBalancesReportPDF);
 router.get("/customer-statement/:customerId", getCustomerStatementPDF);
 router.get("/supplier-statement/:supplierId", getSupplierStatementPDF);

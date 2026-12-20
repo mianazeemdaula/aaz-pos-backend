@@ -3,12 +3,15 @@ import {
     listCustomers, getCustomer, createCustomer, updateCustomer, deleteCustomer,
     listCustomerLedger, createCustomerLedgerEntry,
     listCustomerPayments, listAllCustomerPayments, createCustomerPayment,
+    getCustomerLoyalty, getLoyaltySummary,
 } from "../controllers/customers.controller";
 
 const router = Router();
 
 router.get("/", listCustomers);
 router.get("/payments", listAllCustomerPayments);
+router.get("/loyalty/summary", getLoyaltySummary);
+router.get("/:id/loyalty", getCustomerLoyalty);
 router.get("/:id", getCustomer);
 router.post("/", createCustomer);
 router.put("/:id", updateCustomer);

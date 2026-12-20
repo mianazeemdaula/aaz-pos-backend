@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import { prisma } from "../prisma/prisma";
 import { getPaginationParams, createPaginatedResponse } from "../utils/pagination";
 
-const VALID_TYPES = ["PURCHASE", "SALE", "SALE_RETURN", "PURCHASE_RETURN", "ADJUSTMENT", "OPENING"];
+const VALID_TYPES = ["PURCHASE", "SALE", "SALE_RETURN", "PURCHASE_RETURN", "ADJUSTMENT", "OPENING", "STOCK_AUDIT"];
 
 export const listStockMovements = async (req: Request, res: Response): Promise<void> => {
     const { page, pageSize, skip } = getPaginationParams(req);
@@ -20,7 +20,7 @@ export const listStockMovements = async (req: Request, res: Response): Promise<v
             prisma.stockMovement.findMany({
                 where, skip, take: pageSize,
                 orderBy: { createdAt: "desc" },
-                include: { product: { select: { id: true, name: true } } },
+                include: { product: { select: { id: true, name: true } }, user: { select: { id: true, name: true } } },
             }),
             prisma.stockMovement.count({ where }),
         ]);
@@ -48,7 +48,7 @@ export const createStockAdjustment = async (req: Request, res: Response): Promis
 
         const [movement] = await prisma.$transaction([
             prisma.stockMovement.create({
-                data: { productId, type: "ADJUSTMENT", quantity, note, accountId },
+                data: { productId, type: "ADJUSTMENT", quantity, note, accountId, userId: req.user?.id ?? null },
             }),
             prisma.product.update({
                 where: { id: productId },

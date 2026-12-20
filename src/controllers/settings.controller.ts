@@ -470,7 +470,7 @@ export const backupDatabaseJson = async (_req: Request, res: Response): Promise<
             expenses, stockMovements, heldSales, heldPurchases,
             packages, packageItems, promotions, promotionItems,
             advanceBookings, advanceBookingItems,
-            accountTransfers, capitalEntries,
+            accountTransfers, capitalEntries, stockAudits, stockAuditItems,
         ] = await Promise.all([
             prisma.user.findMany(),
             prisma.account.findMany(),
@@ -506,6 +506,8 @@ export const backupDatabaseJson = async (_req: Request, res: Response): Promise<
             prisma.advanceBookingItems.findMany(),
             prisma.accountTransfer.findMany(),
             prisma.capitalEntry.findMany(),
+            prisma.stockAudit.findMany(),
+            prisma.stockAuditItem.findMany(),
         ]);
 
         const backup = {
@@ -522,7 +524,7 @@ export const backupDatabaseJson = async (_req: Request, res: Response): Promise<
                 expenses, stockMovements, heldSales, heldPurchases,
                 packages, packageItems, promotions, promotionItems,
                 advanceBookings, advanceBookingItems,
-                accountTransfers, capitalEntries,
+                accountTransfers, capitalEntries, stockAudits, stockAuditItems,
             },
         };
 
@@ -619,6 +621,8 @@ async function restoreFromJson(backup: {
         await tx.package.deleteMany();
         await tx.heldPurchase.deleteMany();
         await tx.heldSale.deleteMany();
+        await tx.stockAuditItem.deleteMany();
+        await tx.stockAudit.deleteMany();
         await tx.stockMovement.deleteMany();
         await tx.expense.deleteMany();
         await tx.employeeAdvance.deleteMany();
@@ -678,6 +682,8 @@ async function restoreFromJson(backup: {
         if (d.employeeAdvances?.length) await tx.employeeAdvance.createMany({ data: d.employeeAdvances as any[], skipDuplicates: true });
         if (d.expenses?.length) await tx.expense.createMany({ data: d.expenses as any[], skipDuplicates: true });
         if (d.stockMovements?.length) await tx.stockMovement.createMany({ data: d.stockMovements as any[], skipDuplicates: true });
+        if (d.stockAudits?.length) await tx.stockAudit.createMany({ data: d.stockAudits as any[], skipDuplicates: true });
+        if (d.stockAuditItems?.length) await tx.stockAuditItem.createMany({ data: d.stockAuditItems as any[], skipDuplicates: true });
         if (d.heldSales?.length) await tx.heldSale.createMany({ data: d.heldSales as any[], skipDuplicates: true });
         if (d.heldPurchases?.length) await tx.heldPurchase.createMany({ data: d.heldPurchases as any[], skipDuplicates: true });
         if (d.packages?.length) await tx.package.createMany({ data: d.packages as any[], skipDuplicates: true });
