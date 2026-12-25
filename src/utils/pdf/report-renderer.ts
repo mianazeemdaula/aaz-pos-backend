@@ -48,7 +48,7 @@ const CELL_PAD = 5;
 const MIN_COLUMN_WIDTH = 14;
 /** Floor for the text area inside a cell; PDFKit loops on non-positive widths. */
 const MIN_TEXT_WIDTH = 8;
-const HEAD_HEIGHT = 18;
+const HEAD_HEIGHT = 16;
 const MAX_ROW_HEIGHT = 140;
 
 interface TextStyle {
@@ -429,12 +429,12 @@ class ReportRenderer {
     /* Blocks                                                          */
     /* -------------------------------------------------------------- */
 
-    private drawBlock(block: ReportBlock): void {
+    private drawBlock(block: ReportBlock, next?: ReportBlock): void {
         switch (block.type) {
             case "stats":
                 return this.drawStats(block);
             case "section":
-                return this.drawSection(block);
+                return this.drawSection(block, next);
             case "table":
                 return this.drawTable(block);
             case "text":
@@ -513,7 +513,7 @@ class ReportRenderer {
         const gap = SPACING.cardGap;
         const cardW = (this.contentWidth - gap * (cols - 1)) / cols;
         const hasNote = items.some((item) => item.note);
-        const cardH = hasNote ? SPACING.cardHeight : SPACING.cardHeight - 8;
+        const cardH = hasNote ? SPACING.cardHeight : SPACING.cardHeight - 7;
 
         for (let i = 0; i < items.length; i++) {
             const col = i % cols;
@@ -524,27 +524,31 @@ class ReportRenderer {
             const x = this.x0 + col * (cardW + gap);
             const y = this.y;
 
-            this.doc.roundedRect(x, y, cardW, cardH, SPACING.cardRadius).fill(tone.bg);
-            this.doc.roundedRect(x, y + 3, 2.6, cardH - 6, 1.3).fill(tone.fg);
+            // White card, hairline border, thin accent: reads as a document, not a
+            // dashboard, and prints cleanly in black and white.
+            this.doc.roundedRect(x, y, cardW, cardH, SPACING.cardRadius).lineWidth(0.6).strokeColor(COLORS.border).stroke();
+            this.doc.rect(x, y + 4, 2, cardH - 8).fill(tone.fg);
 
-            const textX = x + 10;
-            const textW = cardW - 16;
+            const textX = x + 9;
+            const textW = cardW - 14;
+            // Only meaningful tones colour the figure; the rest stay in ink.
+            const valueColor = item.tone === "danger" || item.tone === "success" || item.tone === "warning" ? tone.fg : COLORS.ink;
 
-            this.txt(item.label.toUpperCase(), textX, y + 7, {
+            this.txt(item.label.toUpperCase(), textX, y + 6, {
                 size: TYPE.cardLabel,
                 color: COLORS.muted,
                 bold: true,
                 width: textW,
                 characterSpacing: 0.4,
             });
-            this.txt(item.value, textX, y + 17, {
+            this.txt(item.value, textX, y + 15, {
                 size: TYPE.cardValue,
                 bold: true,
-                color: tone.fg,
+                color: valueColor,
                 width: textW,
             });
             if (item.note) {
-                this.txt(item.note, textX, y + 34, {
+                this.txt(item.note, textX, y + 29, {
                     size: TYPE.cardNote,
                     color: COLORS.faint,
                     width: textW,
@@ -585,11 +589,21 @@ class ReportRenderer {
         return best;
     }
 
-    private drawSection(block: SectionBlock): void {
+    /** Space the start of a block needs, so a heading is never left alone at a page foot. */
+    private leadHeight(block: ReportBlock | undefined): number {
+        if (!block) return 0;
+        if (block.type === "stats") return SPACING.cardHeight + SPACING.cardGap;
+        if (block.type === "table") {
+            const fontSize = block.fontSize ?? TYPE.tableBody;
+            return (block.showHead === false ? 0 : HEAD_HEIGHT) + 2 * (fontSize + 7);
+        }
+        return 20;
+    }
+
+    private drawSection(block: SectionBlock, next?: ReportBlock): void {
         const titleH = this.lineHeight(TYPE.sectionTitle, true);
         const subH = block.subtitle ? this.lineHeight(TYPE.sectionSubtitle) + 1 : 0;
-        // Keep a section heading glued to at least a little of its content.
-        this.ensureSpace(titleH + subH + 26);
+        this.ensureSpace(titleH + subH + SPACING.sectionGap + Math.max(20, this.leadHeight(next)));
 
         this.doc.roundedRect(this.x0, this.y + 1, 2.5, titleH - 1, 1.25).fill(COLORS.primary);
         this.txt(block.title, this.x0 + 8, this.y, {
@@ -695,7 +709,7 @@ class ReportRenderer {
     }
 
     private rowHeight(block: TableBlock, row: TableCell[], widths: number[], fontSize: number): number {
-        const base = fontSize + 9;
+        const base = fontSize + 7;
         if (!block.columns.some((col) => col.wrap)) return base;
 
         let height = base;
@@ -833,8 +847,9 @@ class ReportRenderer {
 
             try {
                 this.startPage();
-                for (const block of this.spec.blocks) {
-                    this.drawBlock(block);
+                const blocks = this.spec.blocks;
+                for (let i = 0; i < blocks.length; i++) {
+                    this.drawBlock(blocks[i], blocks[i + 1]);
                 }
                 this.stampFooters();
                 this.doc.end();

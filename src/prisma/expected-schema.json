@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-20T13:23:36.984Z",
+  "generatedAt": "2026-12-25T04:29:22.724Z",
   "migrations": [
     "20260416041629_init",
     "20260416041630_catch_up_to_schema",
@@ -9,7 +9,8 @@
     "20261205102527_add_product_urdu_name",
     "20261205111954_add_coupons",
     "20261205115913_add_coupon_gift",
-    "20261218221202_add_stock_audits"
+    "20261218221202_add_stock_audits",
+    "20261225091403_add_customer_default_price_type"
   ],
   "tables": {
     "account_transfers": {
@@ -390,6 +391,10 @@
         "nullable": true
       },
       "ntn": {
+        "type": "text",
+        "nullable": true
+      },
+      "defaultPriceType": {
         "type": "text",
         "nullable": true
       }

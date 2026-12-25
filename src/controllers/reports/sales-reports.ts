@@ -3,7 +3,7 @@ import dayjs from "dayjs";
 import { prisma } from "../../prisma/prisma";
 import {
     fmtDate,
-    fmtCurrency,
+    fmtCurrency, fmtQty,
     createReport,
     reportFilename,
     sendReport,
@@ -556,7 +556,7 @@ export const getCategorySalesReportPDF = async (req: Request, res: Response): Pr
 
         report.stats([
             { label: "Net Sales", value: fmtCurrency(t.netSales), tone: "primary", note: `${t.invoices} invoice(s)` },
-            { label: "Qty Sold", value: fmtCurrency(t.qtySold), note: t.qtyReturned ? `${fmtCurrency(t.qtyReturned)} returned` : undefined },
+            { label: "Qty Sold", value: fmtQty(t.qtySold), note: t.qtyReturned ? `${fmtQty(t.qtyReturned)} returned` : undefined },
             { label: "Returns", value: fmtCurrency(t.returns), tone: t.returns > 0 ? "warning" : "muted" },
             { label: "Invoice Discounts", value: fmtCurrency(t.invoiceDiscount), tone: "warning" },
             { label: "Cost of Goods", value: fmtCurrency(t.cost), tone: "muted" },
@@ -591,8 +591,8 @@ export const getCategorySalesReportPDF = async (req: Request, res: Response): Pr
                 String(i + 1),
                 c.label,
                 String(c.invoices),
-                fmtCurrency(c.qtySold),
-                fmtCurrency(c.qtyReturned),
+                fmtQty(c.qtySold),
+                fmtQty(c.qtyReturned),
                 fmtCurrency(c.grossSales),
                 fmtCurrency(c.returns),
                 fmtCurrency(c.invoiceDiscount),
@@ -605,8 +605,8 @@ export const getCategorySalesReportPDF = async (req: Request, res: Response): Pr
             totalRow: [
                 { text: "Total", colSpan: 2 },
                 String(t.invoices),
-                fmtCurrency(t.qtySold),
-                fmtCurrency(t.qtyReturned),
+                fmtQty(t.qtySold),
+                fmtQty(t.qtyReturned),
                 fmtCurrency(t.grossSales),
                 fmtCurrency(t.returns),
                 fmtCurrency(t.invoiceDiscount),
@@ -635,8 +635,8 @@ export const getCategorySalesReportPDF = async (req: Request, res: Response): Pr
                 String(i + 1),
                 it.name,
                 it.categoryLabel,
-                fmtCurrency(it.qtySold),
-                fmtCurrency(it.qtyReturned),
+                fmtQty(it.qtySold),
+                fmtQty(it.qtyReturned),
                 fmtCurrency(it.netSales),
                 fmtCurrency(it.cost),
                 { text: fmtCurrency(it.profit), align: "right", tone: profitTone(it.profit) },
@@ -644,8 +644,8 @@ export const getCategorySalesReportPDF = async (req: Request, res: Response): Pr
             ]),
             totalRow: [
                 { text: "Total", colSpan: 3 },
-                fmtCurrency(t.qtySold),
-                fmtCurrency(t.qtyReturned),
+                fmtQty(t.qtySold),
+                fmtQty(t.qtyReturned),
                 fmtCurrency(t.netSales),
                 fmtCurrency(t.cost),
                 fmtCurrency(t.profit),

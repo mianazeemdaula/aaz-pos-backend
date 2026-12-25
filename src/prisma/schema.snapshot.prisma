@@ -159,6 +159,8 @@ model Customer {
   ntn         String?
   cnic        String?
   creditLimit Float? // Max credit allowed (null = no limit)
+  // Price list the till starts this customer's lines on: MRP, Retail or Wholesale (null = none)
+  defaultPriceType String?
   active      Boolean @default(true)
 
   sales           Sale[]

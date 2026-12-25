@@ -152,7 +152,7 @@ export function aggregateCategorySales(
             byCat.set(catId, c);
 
             const product = line.variant.product;
-            const itemName = line.variant.name && line.variant.name !== "Unit" && line.variant.name !== product.name
+            const itemName = line.variant.name && line.variant.name.toLowerCase() !== "unit" && line.variant.name !== product.name
                 ? `${product.name} (${line.variant.name})`
                 : product.name;
             const it = byItem.get(line.variant.id) ?? { ...emptyFigures(), name: itemName, categoryId: catId };

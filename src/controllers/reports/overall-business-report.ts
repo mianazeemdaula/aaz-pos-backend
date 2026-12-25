@@ -3,7 +3,7 @@ import dayjs from "dayjs";
 import { prisma } from "../../prisma/prisma";
 import {
     fmtDate,
-    fmtCurrency,
+    fmtCurrency, fmtQty,
     createReport,
     sendReport,
     safeAvgCost,
@@ -21,6 +21,7 @@ export const getOverallBusinessReportPDF = async (req: Request, res: Response): 
 
     const fromDate = dayjs(fromStr).startOf("day").toDate();
     const toDate = dayjs(toStr).endOf("day").toDate();
+    const periodLabel = `${fmtDate(fromDate)} \u2013 ${fmtDate(toDate)}`;
 
     try {
         const [
@@ -196,7 +197,7 @@ export const getOverallBusinessReportPDF = async (req: Request, res: Response): 
             filename: `Overall_Business_Report_${fromStr}_to_${toStr}.pdf`,
             disposition: "inline",
             filters: {
-                Period: `${fromStr} \u2014 ${toStr}`,
+                Period: periodLabel,
                 "Net Sales": fmtCurrency(netSales),
                 "Net Profit": fmtCurrency(netOperatingProfit),
             },
@@ -212,7 +213,7 @@ export const getOverallBusinessReportPDF = async (req: Request, res: Response): 
             { label: "Working Capital", value: fmtCurrency(netWorkingCapital), tone: netWorkingCapital < 0 ? "danger" : "success" },
         ]);
 
-        report.section("Trading Performance", `${fromStr} to ${toStr}`);
+        report.section("Trading Performance", periodLabel);
         report.stats([
             { label: "Net Revenue", value: fmtCurrency(netSales), tone: "primary" },
             { label: "Gross Profit", value: fmtCurrency(grossProfit), tone: grossProfit < 0 ? "danger" : "success", note: `${grossProfitMargin.toFixed(1)}% margin` },
@@ -222,7 +223,7 @@ export const getOverallBusinessReportPDF = async (req: Request, res: Response): 
             { label: "Payroll Paid", value: fmtCurrency(totalSalaries), tone: "danger" },
         ]);
 
-        report.section("Profit & Loss Statement", `${fromStr} to ${toStr}`);
+        report.section("Profit & Loss Statement", periodLabel);
         report.table({
             columns: [
                 { label: "Income & Revenue", width: "*" },
@@ -288,7 +289,7 @@ export const getOverallBusinessReportPDF = async (req: Request, res: Response): 
         report.section("Inventory & Liquid Assets", "Stock health and cash position");
         report.stats([
             { label: "Active Products", value: String(products.length), tone: "primary" },
-            { label: "Stock Units", value: fmtCurrency(totalStockUnits) },
+            { label: "Stock Units", value: fmtQty(totalStockUnits) },
             { label: "Low / Reorder Items", value: String(lowStockItems), tone: lowStockItems ? "warning" : "success" },
             { label: "Negative Stock", value: String(negativeStockItems), tone: negativeStockItems ? "danger" : "success" },
             { label: "Cash Accounts", value: String(accounts.filter(a => a.type === 'ASSET').length), tone: "muted" },

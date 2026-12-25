@@ -7,8 +7,18 @@ import { readSettings, LOGO_PATH as UPLOADED_LOGO_PATH } from "../settings.contr
 export { readSettings, sendReport };
 export type { ReportBuilder };
 
+/** Money: always two decimals, so columns line up ("1,006,111.58", "0.00"). */
 export function fmtCurrency(v: any) {
-    return v != null ? Number(v).toLocaleString() : "0";
+    const n = Number(v);
+    return Number.isFinite(n)
+        ? n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : "0.00";
+}
+
+/** Counts and quantities: whole numbers, decimals only when there are any. */
+export function fmtQty(v: any) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "0";
 }
 
 export function fmtDate(v: any, fmt = "DD MMM YYYY") {

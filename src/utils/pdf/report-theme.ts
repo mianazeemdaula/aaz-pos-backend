@@ -56,11 +56,11 @@ export function toneStyle(tone: Tone = "default"): ToneStyle {
 
 /** Vertical rhythm, in points. */
 export const SPACING = {
-    blockGap: 10,
+    blockGap: 9,
     sectionGap: 6,
-    cardGap: 7,
-    cardHeight: 44,
-    cardRadius: 4,
+    cardGap: 6,
+    cardHeight: 38,
+    cardRadius: 3,
     chipHeight: 14,
     chipGap: 5,
     chipRadius: 7,
@@ -70,7 +70,7 @@ export const SPACING = {
 } as const;
 
 export const TYPE = {
-    title: 16,
+    title: 14,
     subtitle: 8.5,
     company: 12,
     companyMeta: 7.5,
@@ -79,10 +79,10 @@ export const TYPE = {
     sectionTitle: 10,
     sectionSubtitle: 7.5,
     cardLabel: 6.5,
-    cardValue: 13,
+    cardValue: 11.5,
     cardNote: 6.5,
-    tableHead: 8,
-    tableBody: 8,
+    tableHead: 7.5,
+    tableBody: 7.5,
     note: 8,
     footer: 7.5,
 } as const;

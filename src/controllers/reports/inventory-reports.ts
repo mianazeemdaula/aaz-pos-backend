@@ -3,7 +3,7 @@ import dayjs from "dayjs";
 import { prisma } from "../../prisma/prisma";
 import {
     fmtDate,
-    fmtCurrency,
+    fmtCurrency, fmtQty,
     createReport,
     reportFilename,
     sendReport,
@@ -96,7 +96,7 @@ export const getInventoryReportPDF = async (req: Request, res: Response): Promis
 
         report.stats([
             { label: "Total Products", value: String(products.length), tone: "primary" },
-            { label: "Units in Stock", value: fmtCurrency(totalUnits) },
+            { label: "Units in Stock", value: fmtQty(totalUnits) },
             { label: "Inventory Value", value: fmtCurrency(totalValue), tone: "primary", note: "at average cost" },
             { label: "Low Stock Items", value: String(lowStock.length), tone: lowStock.length ? "warning" : "muted" },
             { label: "Out of Stock", value: String(outOfStock.length), tone: outOfStock.length ? "danger" : "muted" },
@@ -119,7 +119,7 @@ export const getInventoryReportPDF = async (req: Request, res: Response): Promis
                     p.name,
                     p.category.name,
                     p.brand?.name ?? "N/A",
-                    fmtCurrency(p.totalStock),
+                    fmtQty(p.totalStock),
                     ...(variantMap ? [variantBreakdown(p.totalStock, variantMap.get(p.id) ?? [])] : []),
                     fmtCurrency(p.reorderLevel),
                     fmtCurrency(avgCost),
@@ -163,7 +163,7 @@ export const getInventoryReportPDF = async (req: Request, res: Response): Promis
                 rowTones,
                 totalRow: [
                     { text: "Grand Total", colSpan: 4 },
-                    fmtCurrency(totalUnits),
+                    fmtQty(totalUnits),
                     ...(variantMap ? [""] : []),
                     "",
                     "",
@@ -387,7 +387,7 @@ export const getCostAboveSalePriceReportPDF = async (req: Request, res: Response
 
         report.stats([
             { label: "Loss-Making Items", value: String(lossRows.length), tone: lossRows.length ? "danger" : "success" },
-            { label: "Stock Impacted", value: fmtCurrency(impactedStock), tone: "warning" },
+            { label: "Stock Impacted", value: fmtQty(impactedStock), tone: "warning" },
             {
                 label: "Potential Loss",
                 value: fmtCurrency(totalPotentialLoss),

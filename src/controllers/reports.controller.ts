@@ -15,3 +15,4 @@ export {
 export { getAccountStatementPDF } from "./reports/account-reports";
 export { getDailyReportPDF } from "./reports/daily-reports";
 export { getOverallBusinessReportPDF, getOverallPayablesReceivablesReportPDF } from "./reports/overall-business-report";
+export { getProductSalesReportPDF, getSalesSummaryReportPDF, getDeadStockReportPDF, getReturnsReportPDF } from "./reports/analysis-reports";

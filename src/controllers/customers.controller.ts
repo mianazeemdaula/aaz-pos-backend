@@ -135,15 +135,27 @@ export const getCustomer = async (req: Request, res: Response): Promise<void> =>
     }
 };
 
+/** Price lists a customer may default to; empty means no default (the till's MRP). */
+const PRICE_TYPES = ["MRP", "Retail", "Wholesale", "Cost"] as const;
+
+/** `undefined` leaves the field alone, `null` clears it; anything else must be a known list. */
+function parseDefaultPriceType(v: unknown): string | null | undefined | false {
+    if (v === undefined) return undefined;
+    if (v === null || v === "") return null;
+    return typeof v === "string" && (PRICE_TYPES as readonly string[]).includes(v) ? v : false;
+}
+
 export const createCustomer = async (req: Request, res: Response): Promise<void> => {
     const { name, phone, address, email, city, ntn, cnic, creditLimit, openingBalance, openingBalanceType } = req.body;
     if (!name) { res.status(400).json({ error: "name is required" }); return; }
+    const defaultPriceType = parseDefaultPriceType(req.body.defaultPriceType);
+    if (defaultPriceType === false) { res.status(400).json({ error: `defaultPriceType must be one of ${PRICE_TYPES.join(", ")}` }); return; }
     try {
         const obVal = typeof openingBalance === 'number' && !isNaN(openingBalance) ? openingBalance : (openingBalance != null ? Number(openingBalance) : null);
         if (obVal !== null && obVal !== 0 && !isNaN(obVal)) {
             const customer = await prisma.$transaction(async (tx) => {
                 const c = await tx.customer.create({
-                    data: { name, phone, address, email, city, ntn, cnic, creditLimit },
+                    data: { name, phone, address, email, city, ntn, cnic, creditLimit, defaultPriceType },
                 });
 
                 let debit = 0;
@@ -175,7 +187,7 @@ export const createCustomer = async (req: Request, res: Response): Promise<void>
             res.status(201).json({ ...customer, balance });
         } else {
             const customer = await prisma.customer.create({
-                data: { name, phone, address, email, city, ntn, cnic, creditLimit },
+                data: { name, phone, address, email, city, ntn, cnic, creditLimit, defaultPriceType },
             });
             res.status(201).json({ ...customer, balance: 0 });
         }
@@ -187,10 +199,12 @@ export const createCustomer = async (req: Request, res: Response): Promise<void>
 export const updateCustomer = async (req: Request, res: Response): Promise<void> => {
     const id = parseInt(req.params.id);
     const { name, phone, address, email, city, ntn, cnic, creditLimit, active } = req.body;
+    const defaultPriceType = parseDefaultPriceType(req.body.defaultPriceType);
+    if (defaultPriceType === false) { res.status(400).json({ error: `defaultPriceType must be one of ${PRICE_TYPES.join(", ")}` }); return; }
     try {
         const customer = await prisma.customer.update({
             where: { id },
-            data: { name, phone, address, email, city, ntn, cnic, creditLimit, active },
+            data: { name, phone, address, email, city, ntn, cnic, creditLimit, active, defaultPriceType },
         });
 
         const balance = await computeCustomerBalance(id);

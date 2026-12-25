@@ -4,7 +4,7 @@ import { prisma } from "../../prisma/prisma";
 import { netPaymentTotal, signedPaymentAmount } from "../../services/payments/payment-postings";
 import {
     fmtDate,
-    fmtCurrency,
+    fmtCurrency, fmtQty,
     createReport,
     reportFilename,
     sendReport,
@@ -556,7 +556,7 @@ export const getPurchaseOrderRecommendationPDF = async (req: Request, res: Respo
 
         report.stats([
             { label: "Products to Order", value: String(rows.length), tone: rows.length ? "warning" : "success" },
-            { label: "Units Recommended", value: fmtCurrency(totalQty), tone: "primary" },
+            { label: "Units Recommended", value: fmtQty(totalQty), tone: "primary" },
             { label: "Estimated Investment", value: fmtCurrency(totalInvestment), tone: "primary" },
             { label: "Velocity Lookback", value: `${days} days`, tone: "muted", note: `${fmtDate(fromDate)} — ${fmtDate(toDate)}` },
         ]);

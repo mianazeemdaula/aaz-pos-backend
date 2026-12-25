@@ -24,6 +24,10 @@ import {
     getCostAboveSalePriceReportPDF,
     getCategorySalesReportPDF,
     getLoyaltyReportPDF,
+    getProductSalesReportPDF,
+    getSalesSummaryReportPDF,
+    getDeadStockReportPDF,
+    getReturnsReportPDF,
 } from "../controllers/reports.controller";
 import { authorize, DASHBOARD_READERS } from "../services/auth";
 
@@ -61,6 +65,10 @@ router.get("/supplier-ledger/:supplierId", getSupplierLedgerReportPDF);
 router.get("/account-statement/:accountId", getAccountStatementPDF);
 router.get("/stock", getStockReportPDF);
 router.get("/daily", getDailyReportPDF);
+router.get("/sales-summary", getSalesSummaryReportPDF);
+router.get("/product-sales", getProductSalesReportPDF);
+router.get("/dead-stock", getDeadStockReportPDF);
+router.get("/returns", getReturnsReportPDF);
 router.get("/supplier-business/:supplierId", getSupplierBusinessReportPDF);
 
 export default router;

@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import dayjs from "dayjs";
 import { Prisma } from "../../generated/client/client";
 import { prisma } from "../../prisma/prisma";
+import { getCashierDashboardStats } from "./cashier-dashboard";
 
 type BucketRow = { bucket: Date; sales: number; salesCount: number; purchases: number; expenses: number };
 type ItemAggRow = { cogs: number; itemDiscounts: number };
@@ -96,6 +97,8 @@ function inventoryQuery() {
 }
 
 export const getDashboardStats = async (req: Request, res: Response): Promise<void> => {
+    // Cashiers get their own figures only, enforced here rather than in the UI.
+    if (req.user?.role === "CASHIER") return getCashierDashboardStats(req, res);
     try {
         const now = dayjs();
         const startOfToday = now.startOf("day").toDate();
